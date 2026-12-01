@@ -19,6 +19,15 @@ export class CameraRig {
       const C = [190, -210]; const a = Math.PI + Math.sin(this.t * 0.045) * 0.55; const r = 470 + Math.sin(this.t * 0.03) * 50;
       desired.set(C[0] + Math.cos(a) * r, 95 + Math.sin(this.t * 0.06) * 30, C[1] + Math.sin(a) * r * 0.9); look.set(C[0] + Math.sin(this.t * 0.02) * 40, 120, C[1] + Math.cos(this.t * 0.025) * 30);
       fov = 50;
+    } else if (this.mode === 'train' && g.metro && g.metro.job) {
+      // chase camera behind the lead car of your train (the mouse can look round it)
+      const lead = g.metro.job.train.cars[0]; const heading = lead.rotation.y; const sp = Math.abs(g.metro.job.train.v);
+      if (mx || my) { this.orbitT = 2; this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, -0.2, 1.0); }
+      if (this.orbitT > 0) this.orbitT -= dt; else { this.yaw = dampAngle(this.yaw, heading, 2.2, dt); this.pitch = damp(this.pitch, 0.14, 2, dt); }
+      const dist = (this.view % 3 === 1 ? 44 : 30) + sp * 0.15; look.set(lead.position.x + Math.sin(heading) * 4, lead.position.y + 2.6, lead.position.z + Math.cos(heading) * 4);
+      desired.set(look.x - Math.sin(this.yaw) * Math.cos(this.pitch) * dist, lead.position.y + 8 + this.pitch * dist * 0.55, look.z - Math.cos(this.yaw) * Math.cos(this.pitch) * dist);
+      if (this.view % 3 === 2) { const fx = Math.sin(heading), fz = Math.cos(heading); desired.set(lead.position.x + fx * 7.6, lead.position.y + 2.7, lead.position.z + fz * 7.6); look.set(desired.x + fx * 30, desired.y - 1.2, desired.z + fz * 30); this.cam.position.copy(desired); this.look.copy(look); this.blend = 1; this.applyFov(fov + 6, dt); this.cam.lookAt(look); return; } // cab view
+      fov += smooth(5, 25, sp) * 8;
     } else if (this.mode === 'car' && g.playerCar) {
       const car = g.playerCar; const sp = car.speed;
       const heli = !!car.isHeli;

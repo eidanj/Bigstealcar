@@ -62,6 +62,8 @@ export class Player {
     if (wreck && g.lockControls <= 0) { g.hud.prompt(`[F] Repair your ${wreck.type.name} · ~g~$200`); if (input.hit('KeyF', 'KeyE')) g.dealer.repairWreck(wreck); this.hurtT += dt; return; }
     // car prompt + enter
     const car = st ? null : this.nearestCar();
+    // Metro station entrance: start a shift as a train conductor
+    if (!g.indoor && !st && g.metro) { const mk = g.metro.kioskNear(ch.pos.x, ch.pos.z); if (mk && g.lockControls <= 0) { g.hud.prompt(`[F] Work as a ~y~Metro conductor~w~ · ${mk.name}`); if (input.hit('KeyF', 'KeyE')) g.metro.startShift(mk); this.hurtT += dt; return; } }
     // doors: walk into a building, or back out of the room you're in
     if (g.indoor) { const r = g.indoor.room; if (Math.hypot(ch.pos.x - r.exit[0], ch.pos.z - r.exit[1]) < 1.7) { g.hud.prompt('[F] Go outside'); if (input.hit('KeyF', 'KeyE') && g.lockControls <= 0) g.leaveRoom(); this.hurtT += dt; return; } }
     else if (!st && g.lockControls <= 0) {

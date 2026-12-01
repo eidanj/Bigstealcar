@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, CITY_MAP, HOODS, LANDMARKS, DISTRICTS, CAR_TYPES } from './config.js';
 import { LostAngels } from './lostangels.js';
+import { buildMetro } from './train.js';
 import { rng, clamp } from './util.js';
 import * as TX from './textures.js';
 
@@ -504,6 +505,7 @@ export class World {
     this.buildStreetFurniture(R);
     this.buildAvenueFurniture(R);
     await step(0.72, 'Planting trees');
+    this.metro = buildMetro(this, R); // the elevated Metro loop and its stations
     this.buildCoast(R);
     this.buildRooms(R);
     this.finishMeshes();
@@ -523,6 +525,7 @@ export class World {
     this.mat.roof = new THREE.MeshStandardMaterial({ map: TX.gravel(), roughness: 0.95, vertexColors: true });
     this.mat.props = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.2 });
     this.mat.planks = new THREE.MeshStandardMaterial({ map: TX.planks(), roughness: 0.8 });
+    this.mat.track = new THREE.MeshStandardMaterial({ map: TX.trackbed(), roughness: 0.95 });
     { const sw = TX.concrete(1, 120); this.mat.seawall = new THREE.MeshStandardMaterial({ map: sw.map, vertexColors: true, roughness: 0.95 }); }
     this.mat.metal = new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.45, metalness: 0.8 });
     this.mat.line = new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -1226,6 +1229,7 @@ export class World {
     const add = (gb, mat, cast = true, recv = true) => { if (gb.empty) return null; for (const g of gb.buildTiles()) { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = recv; this.root.add(m); } return true; };
     add(this.gb.road, this.mat.asphalt, false, true);
     add(this.gb.planks, this.mat.planks, false, true);
+    if (this.gb.track) add(this.gb.track, this.mat.track, false, true);
     add(this.gb.wall, this.mat.seawall, false, true);
     if (this.marketGB) { for (let k = 0; k < 3; k++) add(this.marketGB.shelf[k], this.marketMats.shelf[k], false, true); add(this.marketGB.fridge, this.marketMats.fridge, false, false); }
     for (const s of this.styles) add(this.facade[s].gb, this.facade[s].mat);

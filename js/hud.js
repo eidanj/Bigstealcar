@@ -85,6 +85,8 @@ export class HUD {
       if (W.edgeOK(kk, l, kk + 1, l)) { x.beginPath(); x.moveTo(X(kk * P - HALF), X(l * P - HALF)); x.lineTo(X((kk + 1) * P - HALF), X(l * P - HALF)); x.stroke(); }
       if (W.edgeOK(l, kk, l, kk + 1)) { x.beginPath(); x.moveTo(X(l * P - HALF), X(kk * P - HALF)); x.lineTo(X(l * P - HALF), X((kk + 1) * P - HALF)); x.stroke(); }
     }
+    // the Metro loop and its stations
+    if (W.metroMap) { x.strokeStyle = '#b5172a'; x.lineWidth = 4; x.beginPath(); W.metroMap.pts.forEach(([a, b], i) => (i ? x.lineTo(X(a), X(b)) : x.moveTo(X(a), X(b)))); x.closePath(); x.stroke(); x.fillStyle = '#ffffff'; for (const [a, b] of W.metroMap.stations) { x.fillRect(X(a) - 5, X(b) - 5, 10, 10); } x.lineWidth = 1; }
     // the pier
     x.fillStyle = '#8a6a4a'; x.fillRect(X(-HALF - RW / 2 - 175), X(CITY.PIER_Z - 7.5), 167 * k, 15 * k);
     for (const D of W.diags) { const [ax, az] = W.nodePos(...D.nodes[0]), [bx, bz] = W.nodePos(...D.nodes[D.nodes.length - 1]); x.beginPath(); x.moveTo(X(ax), X(az)); x.lineTo(X(bx), X(bz)); x.stroke(); }
@@ -132,8 +134,9 @@ export class HUD {
     this.clockEl.textContent = g.env.clock();
     // area name on district change
     const area = g.world.district(g.focus.x, g.focus.z); if (area !== this.area) { this.area = area; this.areaEl.textContent = area; this.areaT = 4; }
-    const mode = car ? (car.isHeli ? 'heli' : car.type.fly ? 'fly' : car.type.tricks ? 'road' : 'car') : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
-      h.innerHTML = mode === 'heli' ? fmt('<b>HELICOPTER</b> [Space] climb · [Z] sink · [W][S] fly forward / back · [A][D] turn · mouse aim · [LMB] minigun · [F] exit · [V] camera · [M] map')
+    const mode = g.metro && g.metro.job ? 'train' : car ? (car.isHeli ? 'heli' : car.type.fly ? 'fly' : car.type.tricks ? 'road' : 'car') : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
+      h.innerHTML = mode === 'train' ? fmt('<b>METRO</b> [W] power · [S] brake (hold at a stop to back up) · [Space] emergency brake · [F] doors at a platform / clock off elsewhere · [V] camera')
+        : mode === 'heli' ? fmt('<b>HELICOPTER</b> [Space] climb · [Z] sink · [W][S] fly forward / back · [A][D] turn · mouse aim · [LMB] minigun · [F] exit · [V] camera · [M] map')
         : mode === 'fly' ? fmt('<b>PHANTOM X</b> no speed limiter · double-tap [Space] to fly / land · flying: [Space] climb · [Z] sink · [W][S] thrust · [A][D] turn · [F] exit')
         : mode === 'road' ? fmt('<b>ROADSTER</b> [K] jump · [U] [O] kickflip · [Y] suction fan · hold [G] rocket boost · [Space] drift · [F] exit · [H] horn')
         : car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
@@ -211,6 +214,7 @@ export class HUD {
     if (g.world.specials.dealer) blip(...g.world.specials.dealer.icon, icon('#ffd60a', '$', 6), false);
     if (g.dealer.personal && g.cars.includes(g.dealer.personal) && g.dealer.personal !== g.playerCar) blip(g.dealer.personal.pos.x, g.dealer.personal.pos.z, dot('#38d39f', 4.5));
     if (g.police.unit && g.cars.includes(g.police.unit) && g.police.unit !== g.playerCar) blip(g.police.unit.pos.x, g.police.unit.pos.z, dot('#4ea8ff', 4.5));
+    if (g.world.metroMap) for (const [mx2, mz2] of g.world.metroMap.stations) blip(mx2, mz2, icon('#d62828', 'M', 5), false);
     if (g.world.specials.hospital) blip(g.world.specials.hospital.x, g.world.specials.hospital.z, icon('#f8f9fa', '+', 6), false);
     for (const it of g.pickups.blips) blip(it.x, it.z, it.kind === 'star' ? icon('#ffd23f', '★', 6) : icon('#2ecc71', '♥', 5), false);
     for (const m of g.missions.blips) blip(m.x, m.z, icon(m.type === 'race' ? '#ffd60a' : m.type === 'stunt' ? '#38d39f' : '#ff4d6d', m.type[0].toUpperCase()));

@@ -384,3 +384,16 @@ body.touch .shopFoot span { display: none; }
 body.touch #shopClose { min-height: 44px; padding: 0 22px; }
 /* very short screens (small iPhones with Safari's toolbars showing): a slimmer gas pedal and no clock */
 @media (max-height: 300px) { body.touch #clock { display: none; } body.touch #touch .pedals .gas { height: calc(var(--u) * 1.6); } body.touch #touch .drift { bottom: calc(var(--sb) + var(--u) * 1.94); } }
+
+/* ---- Metro conductor ---- */
+#trainhud { display: none; position: absolute; right: 22px; bottom: 30px; width: 270px; padding: 12px 14px; background: rgba(12, 18, 28, 0.78); border: 2px solid #d62828; border-radius: 8px; color: #fff; font: 600 13px/1.35 var(--ui, sans-serif); text-shadow: 1px 1px 0 #000; }
+body.train #trainhud { display: block; }
+#trainhud .spd { font-size: 14px; } #trainhud .spd b { font: 800 34px/1 var(--big, sans-serif); margin-right: 4px; } #trainhud .spd span { float: right; margin-top: 12px; color: #cfd6de; }
+#trainhud .over { color: #ff5d5d !important; } #trainhud .nx { margin: 6px 0 2px; } #trainhud .nx b { color: #ffd166; }
+#trainhud .mark { display: inline-block; margin: 4px 0; padding: 2px 8px; border-radius: 4px; background: #5a2a00; color: #ffb703; } #trainhud .mark.ok { background: #13421f; color: #7cf29a; }
+#trainhud .row { display: flex; justify-content: space-between; margin-top: 4px; color: #e7ecf2; } #trainhud .bad { margin-top: 5px; color: #ff7b7b; font-size: 12px; }
+body.train #speedo, body.train #vstat { display: none !important; }
+body.train #touch .horn, body.train #touch .flip, body.train #touch .boost, body.train #touch .sigs, body.train #touch .air, body.train #touch .hfire, body.train #touch .det, body.train #touch .trickrow, body.train #touch .zone[data-key="ArrowLeft"], body.train #touch .zone[data-key="ArrowRight"] { display: none !important; }
+body.train #touch .drift, body.train #touch .exit { font-size: 0 !important; }
+body.train #touch .drift::after { content: 'E-STOP'; font-size: calc(var(--u) * 0.16); } body.train #touch .exit::after { content: 'DOORS'; font-size: calc(var(--u) * 0.16); }
+body.touch #trainhud { right: auto; left: calc(var(--sl, 0px) + 14px); bottom: calc(var(--sb, 0px) + 14px); top: auto; width: min(290px, 44vw); font-size: 12px; padding: 8px 10px; } /* (the steering arrows are hidden on a train, so the bottom-left is free) */ body.touch #trainhud .spd b { font-size: 26px; }
