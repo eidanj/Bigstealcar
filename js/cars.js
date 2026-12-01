@@ -5,6 +5,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { CAR_TYPES } from './config.js';
 import * as TX from './textures.js';
 import { lampAtlas } from './lamps.js';
+import { buildHeliModel } from './heli.js';
 
 const BT = 0.07, BS = 0.045; // extrude bevel thickness / size
 // which palette colours are metallic (the rest are solid gloss)
@@ -286,6 +287,10 @@ export class CarFactory {
     if (!t.electric && t.cls !== 'Truck') chrome.push(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 10).rotateX(Math.PI / 2).translate(-W * 0.3, t.clear + 0.06, -L / 2 + 0.02));
     trim.push(new THREE.BoxGeometry(W * 0.84, 0.12, L - t.wb * 0.2 - 1.2).translate(0, t.clear + 0.05, 0)); // underbody
     if (t.spoiler) { paint.push(new RoundedBoxGeometry(W * 0.92, 0.04, 0.32, 2, 0.015).translate(0, p.deckH + 0.26, -L / 2 + 0.28)); for (const sx of [-0.32, 0.32]) trim.push(new THREE.BoxGeometry(0.05, 0.26, 0.12).translate(sx * W, p.deckH + 0.12, -L / 2 + 0.3)); }
+    if (t.tricks) { // roadster: twin rocket nozzles in the rear diffuser and the suction-fan grille underneath
+      for (const sx of [-0.28, 0.28]) { chrome.push(new THREE.CylinderGeometry(0.07, 0.09, 0.16, 14, 1, true).rotateX(Math.PI / 2).translate(sx * W, t.clear + 0.28, -L / 2 + 0.02)); trim.push(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 14).rotateX(Math.PI / 2).translate(sx * W, t.clear + 0.28, -L / 2 + 0.07)); }
+      trim.push(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 20).translate(0, t.clear + 0.02, -L * 0.2));
+    }
     if (t.scoop) trim.push(new RoundedBoxGeometry(0.62, 0.12, 0.8, 2, 0.04).translate(0, p.hoodH + 0.02, (p.ws + L / 2) / 2 - 0.1));
     if (t.rack) for (const sx of [-1, 1]) trim.push(new THREE.BoxGeometry(0.05, 0.06, roofLen * 0.95).translate(sx * (topHalf - 0.12), t.H + 0.02, (p.rf + p.rr) / 2));
     if (t.cargo) paint.push(new RoundedBoxGeometry(W - 0.02, t.H - t.clear - 0.18, (p.rg + 0.04) - (-L / 2 + 0.05), 2, 0.06).translate(0, (t.H + t.clear + 0.18) / 2, ((p.rg + 0.04) + (-L / 2 + 0.05)) / 2));
@@ -332,12 +337,13 @@ export class CarFactory {
 
   // returns { group, body, cabin, lamps (9 emissive colours), barR, barB, deform() }
   build(typeKey, color, wear) {
-    const t = CAR_TYPES[typeKey]; const P = this.parts(t);
+    const t0 = CAR_TYPES[typeKey]; if (t0.heli) return buildHeliModel(this, t0, color);
+    const t = t0; const P = this.parts(t);
     const col = t.fixedColor ?? color; wear = wear ?? this.rollWear(t);
     const g = new THREE.Group(); const model = new THREE.Group(); g.add(model);
     const body = new THREE.Mesh(P.body.clone(), [this.sideMat(t, col, wear), this.paintMat(col)]);
     const cabin = new THREE.Mesh(P.cabin.clone(), this.glass);
-    model.add(body, cabin);
+    model.add(body, cabin); body.userData.ownGeo = cabin.userData.ownGeo = true;
     const roofCol = t.livery === 'police' ? 0xf2f2f2 : col;
     const roof = P.paint ? new THREE.Mesh(P.paint, this.paintMat(roofCol)) : null; if (roof) model.add(roof);
     const walls = P.walls ? new THREE.Mesh(P.walls, [this.sideMat(t, col, wear), this.paintMat(col)]) : null; if (walls) model.add(walls);
@@ -352,6 +358,10 @@ export class CarFactory {
       model.add(new THREE.Mesh(P.barR, barR), new THREE.Mesh(P.barB, barB));
     }
     if (P.sign) model.add(new THREE.Mesh(P.sign, this.taxiSign));
+    if (t.underglow) { // neon under the sills, reflected as a soft pool on the road
+      const ug = new THREE.Mesh(new THREE.PlaneGeometry(t.W * 1.25, t.L * 1.05).rotateX(-Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshBasicMaterial({ map: TX.softDot(), color: new THREE.Color(t.underglow).multiplyScalar(1.6), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      ug.renderOrder = 2; ug.userData.noSoft = true; model.add(ug);
+    }
     // only the big panels cast shadows: small trim, lamps and plates add a shadow draw each for nothing visible
     const casters = new Set([body, cabin, roof, walls, boxM]); model.traverse((o) => { if (o.isMesh) { o.castShadow = casters.has(o); o.receiveShadow = o !== cabin; } });
     const orig = { body: body.geometry.attributes.position.array.slice(), cabin: cabin.geometry.attributes.position.array.slice() };

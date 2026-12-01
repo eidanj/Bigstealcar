@@ -21,22 +21,35 @@ export class CameraRig {
       fov = 50;
     } else if (this.mode === 'car' && g.playerCar) {
       const car = g.playerCar; const sp = car.speed;
-      if (mx || my) { this.orbitT = 1.6; this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, -0.25, 1.1); }
+      const heli = !!car.isHeli;
+      if (mx || my) { this.orbitT = heli ? 3.5 : 1.6; this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, heli ? -0.45 : -0.25, heli ? 1.25 : 1.1); } // (in a helicopter the mouse aims the gun, so it stays put longer)
       const heading = Math.atan2(car.fwd.x, car.fwd.z); const velH = Math.atan2(car.vel.x, car.vel.z);
       let target = sp > 5 && car.vFwd > 1 ? heading + wrapAngle(velH - heading) * 0.35 : heading;
       if (car.vFwd < -2) target = heading; if (input && input.down('KeyC')) target += Math.PI;
       if (this.orbitT > 0) this.orbitT -= dt; else { this.yaw = dampAngle(this.yaw, target, 2.6 + sp * 0.06, dt); this.pitch = damp(this.pitch, 0.16, 2, dt); }
       const view = this.view % 3;
-      if (view === 2) { // hood cam
+      if (view === 2 && !heli) { // hood cam
         const p = new V3(0, Math.max(car.type.prof.beltH + 0.42, (car.type.prof.cabH ?? car.type.H) - 0.02) - car.comH, car.type.prof.ws + 0.3).applyQuaternion(car.quat).add(car.pos);
         desired.copy(p); look.copy(p).addScaledVector(car.fwd, 20); look.y -= 1.2;
         this.cam.position.copy(desired); this.look.copy(look); this.blend = 1; fov += smooth(10, 70, sp) * 14; this.applyFov(fov, dt); this.cam.lookAt(look); return;
       }
+      if (heli && (view === 2 || (input && input.down('Mouse2')))) { // turret camera: from the nose gun, looking down the barrels
+        const dx = Math.sin(this.yaw) * Math.cos(this.pitch), dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * Math.cos(this.pitch);
+        const p = new V3(0, 0.25 - car.comH, 2.35).applyQuaternion(car.quat).add(car.pos); this.cam.position.copy(p); this.pos.copy(p);
+        look.set(p.x + dx * 30, p.y + dy * 30, p.z + dz * 30); this.look.copy(look); this.blend = 1; this.turret = true; this.applyFov(fov - 6, dt); this.cam.lookAt(look); return;
+      }
+      this.turret = false;
+      if (heli) { // gunship camera: look along the aim (the crosshair is where the minigun fires), the helicopter low in the frame
+        const dist = 13 * (view === 1 ? 1.5 : 1); const dx = Math.sin(this.yaw) * Math.cos(this.pitch), dy = -Math.sin(this.pitch), dz = Math.cos(this.yaw) * Math.cos(this.pitch);
+        desired.set(car.pos.x - dx * dist, car.pos.y + 4.6 - dy * dist * 0.45, car.pos.z - dz * dist); look.set(car.pos.x + dx * 40, car.pos.y + 1.2 + dy * 40, car.pos.z + dz * 40);
+        fov += 4;
+      } else {
       const dist = (car.type.L * 1.05 + 2.6) * (view === 1 ? 1.45 : 1) + sp * 0.035;
       const h = car.type.H * 0.6 + 1.05 + this.pitch * dist * 0.55;
       look.copy(car.pos).add(new V3(0, car.type.H * 0.55, 0)).addScaledVector(car.fwd, 0.6);
       desired.set(look.x - Math.sin(this.yaw) * Math.cos(this.pitch) * dist, car.pos.y + h, look.z - Math.cos(this.yaw) * Math.cos(this.pitch) * dist);
       fov += smooth(10, 75, sp) * 13;
+      }
     } else {
       const ch = g.player.char; this.mode = 'foot';
       this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, scoped ? -0.9 : -0.55, 1.2);

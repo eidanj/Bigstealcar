@@ -30,6 +30,7 @@ export const WICON = {
   gl: '<path d="M6 16h22v-3h24v3h22v8H52v4H28v-4H6z"/><path d="M12 24h8l-3 10h-7z"/><circle cx="40" cy="20" r="6"/>',
   grenade: '<path d="M40 11c9 0 14 7 14 15s-6 12-14 12-14-4-14-12 5-15 14-15z"/><path d="M34 6h12v6H34zM46 8l11 4-2 3-10-3z"/>',
   c4: '<path d="M12 14h56v18H12z"/><path d="M30 8h20v6H30z"/><path d="M50 10c8 0 12-6 18-4" fill="none"/>',
+  minigun: '<path d="M6 13h18v14H6z"/><path d="M24 15h50v3H24zM24 19h50v3H24zM24 23h50v3H24z"/><path d="M10 27h8l2 8h-12z"/>',
 };
 export const wsvg = (k) => `<svg viewBox="0 0 80 40" fill="#fff" stroke="#111" stroke-width="2.5" stroke-linejoin="round">${WICON[k] || ''}</svg>`;
 
@@ -109,15 +110,26 @@ export class HUD {
     const W = g.weapons; this.armorBar.style.width = `${clamp(W.armor, 0, 100)}%`; this.armorBar.parentElement.style.opacity = W.armor > 0 ? 1 : 0.25;
     // crosshair + weapon readout
     const foot = !car && g.player.char.state === 'walk'; const gun = !W.w.melee;
-    this.cross.classList.toggle('hidden', !foot || g.cinematic || W.scoped); this.cross.classList.toggle('melee', !gun);
+    const heli = !!(car && car.isHeli), armed = heli && !!car.type.gun, flying = !!(car && car.flying), road = !!(car && car.type.tricks);
+    const mk = `${heli}${armed}${flying}${road}`; if (mk !== this._mk) { this._mk = mk; const B = document.body.classList; B.toggle('heli', heli); B.toggle('armed', armed); B.toggle('flying', flying); B.toggle('roadster', road); }
+    this.cross.classList.toggle('hidden', !((foot && !W.scoped) || armed) || g.cinematic); this.cross.classList.toggle('melee', !gun && !armed);
+    // altitude / boost / grip line above the speedo
+    let vs = '';
+    if (heli || flying) vs = `ALT ${Math.max(0, Math.round(car.pos.y - car.comH - g.world.ground(car.pos.x, car.pos.z)))} m${heli && car.rotorRate < 0.95 && car.driver ? ` · ROTOR ${Math.round(car.rotorRate * 100)}%` : ''}`;
+    else if (road) vs = `${car.fan ? '<span style="color:#7fe08a">GRIP ON</span> · ' : ''}BOOST<i><b style="width:${Math.round((car.boostFuel ?? 1) * 100)}%"></b></i>`;
+    if (vs !== this._vs) { this._vs = vs; const e = $('#vstat'); e.innerHTML = vs; e.classList.toggle('hidden', !vs); }
+    if (road) { const gb = document.querySelector('#touch .grip'); if (gb && gb.classList.contains('on2') !== !!car.fan) gb.classList.toggle('on2', !!car.fan); }
     if (W.scoped !== this._scoped) { this._scoped = W.scoped; document.body.classList.toggle('scoped', W.scoped); }
     if (gun) this.cross.style.setProperty('--g', `${6 + (W.bloom * 22 + (g.player.char.speed > 1 ? 5 : 0)) * (W.aiming ? 0.6 : 1)}px`);
     this.weapon();
     this.clockEl.textContent = g.env.clock();
     // area name on district change
     const area = g.world.district(g.focus.x, g.focus.z); if (area !== this.area) { this.area = area; this.areaEl.textContent = area; this.areaT = 4; }
-    const mode = car ? 'car' : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
-      h.innerHTML = car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
+    const mode = car ? (car.isHeli ? 'heli' : car.type.fly ? 'fly' : car.type.tricks ? 'road' : 'car') : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
+      h.innerHTML = mode === 'heli' ? fmt('<b>HELICOPTER</b> [Space] climb · [Z] sink · [W][S] fly forward / back · [A][D] turn · mouse aim · [LMB] minigun · [F] exit · [V] camera · [M] map')
+        : mode === 'fly' ? fmt('<b>PHANTOM X</b> no speed limiter · double-tap [Space] to fly / land · flying: [Space] climb · [Z] sink · [W][S] thrust · [A][D] turn · [F] exit')
+        : mode === 'road' ? fmt('<b>ROADSTER</b> [K] jump · [U] [O] kickflip · [Y] suction fan · hold [G] rocket boost · [Space] drift · [F] exit · [H] horn')
+        : car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
         : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map'); h.classList.remove('faded'); }
     if (this.modeT > 0) { this.modeT -= dt; if (this.modeT <= 0) document.getElementById('modeHint').classList.add('faded'); }
     const duty = g.police.dutyText(); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
@@ -125,7 +137,13 @@ export class HUD {
     const flip = !!car && (car.upsideT > 0.6 || (car.up.y < 0.75 && car.speed < 3)); if (flip !== this._flip) { this._flip = flip; document.body.classList.toggle('canflip', flip); }
   }
   weapon(flash) {
-    const W = this.g.weapons; const k = W.cur; const a = W.ammo[k]; const nC4 = this.g.explosives ? this.g.explosives.charges.length : 0; const key = k + (a ? `${a.mag}/${a.res}` : '') + (W.reloadT > 0 ? 'r' : '') + nC4;
+    const W = this.g.weapons; const hc = this.g.playerCar && this.g.playerCar.isHeli && this.g.playerCar.type.gun;
+    if (hc) { // in an armed helicopter the readout is the minigun's
+      const n = this.g.save.heliAmmo || 0; const key = 'mg' + n; if (key === this._wk && !flash) return; this._wk = key;
+      if (this.wIcon.dataset.k !== 'minigun') { this.wIcon.innerHTML = wsvg('minigun'); this.wIcon.dataset.k = 'minigun'; }
+      this.wAmmo.innerHTML = `${n}<small> · ${Math.ceil(n / 120)} round${Math.ceil(n / 120) === 1 ? '' : 's'}</small>`; return;
+    }
+    const k = W.cur; const a = W.ammo[k]; const nC4 = this.g.explosives ? this.g.explosives.charges.length : 0; const key = k + (a ? `${a.mag}/${a.res}` : '') + (W.reloadT > 0 ? 'r' : '') + nC4;
     if ((nC4 > 0) !== this._c4) { this._c4 = nC4 > 0; document.body.classList.toggle('charges', this._c4); }
     const melee = !!W.w.melee; if (melee !== this._melee) { this._melee = melee; document.body.classList.toggle('melee', melee); }
     if (key === this._wk && !flash) return; this._wk = key;

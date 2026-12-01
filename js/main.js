@@ -26,6 +26,9 @@ import { CameraRig } from './camera.js';
 import { UI } from './ui.js';
 import { Weapons } from './weapons.js';
 import { Explosives } from './explosives.js';
+import { Heli } from './heli.js';
+// one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
+function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
 import { Showcase, Dealer, PoliceJob } from './career.js';
 
 const V3 = THREE.Vector3;
@@ -44,7 +47,7 @@ class Game {
   constructor() {
     this.settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem('bsc_settings') || '{}')) };
     const sv = JSON.parse(localStorage.getItem('bsc_save_v1') || '{}');
-    this.cash = sv.cash ?? 250; this.save = { done: sv.done || {}, tutDone: !!sv.tutDone, weapons: sv.weapons || {}, garage: sv.garage || [], cop: sv.cop || null }; this.Vehicle = Vehicle; this.npcs = []; this.touch = false; this.fsAsked = false;
+    this.cash = sv.cash ?? 250; this.save = { done: sv.done || {}, tutDone: !!sv.tutDone, weapons: sv.weapons || {}, garage: sv.garage || [], cop: sv.cop || null, heliAmmo: sv.heliAmmo || 0 }; this.Vehicle = AnyVehicle; this.npcs = []; this.touch = false; this.fsAsked = false;
     this.stats = { earned: 0, missions: 0, stolen: 0, topSpeed: 0, dist: 0, longestJump: 0, maxAir: 0, bestDrift: 0, knocked: 0, lights: 0, escapes: 0, busted: 0, ko: 0, ...(sv.stats || {}) };
     this.state = 'boot'; this.cars = []; this.playerCar = null; this.lastCar = null; this.lockControls = 0; this.cinematic = null; this.timeScale = 1;
     this.focus = new V3(0, 0, 0); this.night = 0; this.bustT = 0; this.carBustT = 0; this.t = 0; this.saveT = 0; this.tutorial = 0; this.tutT = 0; this.frameN = 0;
@@ -218,7 +221,7 @@ class Game {
     if (this.playerCar) this.exitCar(true); this.player.char.visible = false; this.state = 'menu'; this.audio.menuMode = true; this.rig.setMode('menu'); this.rig.blend = 1; this.menuEnv(true);
     this.focus.set(0, 0, 0); this.ui.showMenu(); this.cinematic = null; this.timeScale = 1; this.grade.uniforms.uDesat.value = 0;
   }
-  saveGame() { localStorage.setItem('bsc_save_v1', JSON.stringify({ cash: this.cash, stats: this.stats, done: this.save.done, tutDone: this.save.tutDone, weapons: this.weapons ? this.weapons.save() : this.save.weapons, garage: this.save.garage, cop: this.save.cop })); }
+  saveGame() { localStorage.setItem('bsc_save_v1', JSON.stringify({ cash: this.cash, stats: this.stats, done: this.save.done, tutDone: this.save.tutDone, weapons: this.weapons ? this.weapons.save() : this.save.weapons, garage: this.save.garage, cop: this.save.cop, heliAmmo: this.save.heliAmmo || 0 })); }
   openShop(st, kind = 'guns') { if (this.state !== 'play') return; this.state = 'shop'; this.shopStore = st; this.shopKind = kind; this.hud.prompt(''); this.input.unlock(); this.releaseTouches(); this.ui.openShop(kind); if (kind === 'guns') this.audio.register(); else this.audio.ui(); }
   closeShop() { if (this.state !== 'shop') return; this.ui.closeShop(); this.state = 'play'; this.input.hits.clear(); this.input.keys.clear(); this.releaseTouches(); this.last = performance.now(); this.input.lock(); this.saveGame(); }
   addCash(n, why) { if (!n) return; this.cash = Math.max(0, this.cash + n); if (n > 0) this.stats.earned += n; this.hud.cashDelta(n); void why; }
@@ -296,7 +299,7 @@ class Game {
     if (other && other.ai !== undefined && vn > 2.5) this.npcCollision(car, other);
     if (kind === 'ground') {
       if (vt > 4.5 && Math.random() < 0.3) { this.effects.sparksAt(p, 2, null, vt * 0.3, 0.8); if (isPlayer) this.scraping = 1; }
-      if (vn > 7 && now - car.lastHit > 0.3) { car.lastHit = now; this.audio.crash(p, vn / 12); car.dent(p, n, (vn - 7) * 9); if (isPlayer) this.rig.shake(vn * 0.03); }
+      if (vn > 7 && now - car.lastHit > 0.3) { car.lastHit = now; this.audio.crash(p, vn / 12); car.dent(p, n, (vn - 7) * 9, 1.4); if (isPlayer) this.rig.shake(vn * 0.03); }
       return;
     }
     if (vn < 2.2) { if (vt > 5 && isPlayer && Math.random() < 0.4) { this.effects.sparksAt(p, 2, null, 3, 0.7); this.scraping = 1; } return; }
@@ -307,8 +310,8 @@ class Game {
     if (vn > 9) this.audio.glass(p);
     this.audio.crash(p, hard);
     const dmg = (vn - 3) * 13 * (car.role === 'police' ? 0.7 : 1);
-    car.dent(p, n, dmg * (other ? other.mass / (car.mass + other.mass) * 2 : 1));
-    if (other && other.dent) other.dent(p, n.clone().negate(), dmg * (car.mass / (car.mass + other.mass)) * 2);
+    car.dent(p, n, dmg * (other ? other.mass / (car.mass + other.mass) * 2 : 1), other ? 1.05 : car.hitR);
+    if (other && other.dent) other.dent(p, n.clone().negate(), dmg * (car.mass / (car.mass + other.mass)) * 2, 1.05);
     if (isPlayer) {
       this.rig.shake(hard * 0.5); if (vn > 6) this.stunts.crashed();
       const victim = car === this.playerCar ? other : car;
@@ -451,8 +454,11 @@ class Game {
     if (this.playerCar) { this.player.char.updateSeat(this.playerCar); }
     // lights: player headlight + police flashers
     const hl = this.headlight; const pc = this.playerCar;
-    if (pc && night > 0.25) {
-      hl.position.copy(pc.pos).addScaledVector(pc.fwd, pc.ez - 0.2).addScaledVector(pc.up, 0.25); hl.target.position.copy(pc.pos).addScaledVector(pc.fwd, 30).addScaledVector(pc.up, -2.5); hl.target.updateMatrixWorld();
+    if (pc && night > 0.25 && pc.isHeli) { // helicopter: the light becomes a searchlight raking the ground ahead
+      hl.position.copy(pc.pos).addScaledVector(pc.fwd, 1.8).addScaledVector(pc.up, -0.3); const gy = this.world.ground(pc.pos.x, pc.pos.z);
+      hl.target.position.copy(pc.pos).addScaledVector(pc.fwd, 18 + Math.sin(this.t * 0.7) * 4).setY(gy); hl.target.updateMatrixWorld(); hl.intensity = 2600 * night; hl.distance = 180;
+    } else if (pc && night > 0.25) {
+      hl.distance = 70; hl.position.copy(pc.pos).addScaledVector(pc.fwd, pc.ez - 0.2).addScaledVector(pc.up, 0.25); hl.target.position.copy(pc.pos).addScaledVector(pc.fwd, 30).addScaledVector(pc.up, -2.5); hl.target.updateMatrixWorld();
       // keep the beam from glaring off anything nosed right up to the bumper: cap the light that reaches it
       let near = 30 * this.world.raycast(hl.position.x, hl.position.y, hl.position.z, hl.position.x + pc.fwd.x * 30, hl.position.y, hl.position.z + pc.fwd.z * 30, 0.6);
       for (const c of this.cars) { if (c === pc) continue; const dx = c.pos.x - hl.position.x, dz = c.pos.z - hl.position.z; const f = dx * pc.fwd.x + dz * pc.fwd.z; if (f < 0 || f > 30) continue; const l = Math.abs(dx * pc.left.x + dz * pc.left.z); if (l < c.ex + 1.5 + f * 0.25) near = Math.min(near, Math.max(0.5, f - c.ez)); }
@@ -482,7 +488,7 @@ class Game {
   carFx(car, dt, dist) {
     const fx = this.effects; const t = car.type;
     car.fxAcc = (car.fxAcc || 0) + dt; const puff = car.fxAcc > 0.045; if (puff) car.fxAcc = 0;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < car.wheels.length; i++) {
       const w = car.wheels[i]; const key = (car.uid || (car.uid = Math.random() * 1e9 | 0)) * 4 + i;
       if (w.contact && w.slip > 3.2) {
         const rx = car.left.x, rz = car.left.z; fx.skid(key, w.cp.x, w.cp.y + 0.025, w.cp.z, rx, rz, t.wheelW, w.slip - 3);
@@ -493,6 +499,33 @@ class Game {
       const p = new V3(0, t.prof.hoodH - car.comH + 0.1, t.L * 0.32).applyQuaternion(car.quat).add(car.pos); const sh = car.health < 160 ? 0.18 : 0.6;
       fx.smokeAt(p.x, p.y, p.z, car.vel.x * 0.3, 1.2, car.vel.z * 0.3, 0.8, sh, 0.5, 2.4);
     }
+  }
+  // helicopters, the flying car and the roadster's tricks
+  specialControls(dt, car) {
+    const inp = this.input, t = car.type, c = car.ctrl;
+    const up = inp.down('Space'), down = inp.down('KeyZ', 'ControlLeft', 'ControlRight');
+    c.lift = up && !down ? 1 : down && !up ? -1 : 0;
+    if (car.isHeli) {
+      c.handbrake = false;
+      if (car.type.gun) car.gun(dt, inp.down('Mouse0') && this.lockControls <= 0);
+      if (!this._heliTold) { this._heliTold = true; this.hud.help(this.touch ? 'Helicopter: hold ~y~UP~w~ to lift off, GAS / BRAKE tilt forward / back, the arrows turn. ~r~FIRE~w~ shoots the minigun.' : 'Helicopter: hold ~y~[Space]~w~ to climb, ~y~[Z]~w~ to sink, [W][S] fly forward / back, [A][D] turn. Aim with the mouse, ~r~[LMB]~w~ fires the minigun.', 7); }
+      return;
+    }
+    if (t.fly) { // double-tap Space: take off / land
+      if (inp.hit('Space')) { if (this.t - (this._spaceT || -9) < 0.35) { if (car.setFlying(!car.flying)) { this.audio.beep(); this.hud.help(car.flying ? 'Flying! Hold ~y~' + (this.touch ? 'UP' : '[Space]') + '~w~ to climb, ~y~' + (this.touch ? 'DOWN' : '[Z]') + '~w~ to sink. Double-tap again to land.' : 'Landing gear down.', 3); } this._spaceT = -9; } else this._spaceT = this.t; }
+      if (car.flying) c.handbrake = false;
+      else if (!this._flyTold) { this._flyTold = true; this.hud.help(`The ~y~${t.name}~w~ has no speed limiter. ${this.touch ? 'Double-tap DRIFT' : 'Double-tap [Space]'} to fly.`, 5); }
+    }
+    if (t.tricks) {
+      if (inp.hit('KeyK')) car.hop() && this.audio.burst(800, 0.8, 0.25, 0.4);
+      if (inp.hit('KeyU')) car.kickflip(-1) && this.audio.burst(900, 0.8, 0.3, 0.35);
+      if (inp.hit('KeyO')) car.kickflip(1) && this.audio.burst(900, 0.8, 0.3, 0.35);
+      if (inp.hit('KeyY')) { car.fan = !car.fan; this.audio.beep(); this.hud.help(car.fan ? 'Suction fan ~g~ON~w~: glued to the road.' : 'Suction fan off.', 1.6); }
+      car.boostFuel = Math.min(1, (car.boostFuel ?? 1) + dt * 0.14);
+      car.boosting = inp.down('KeyG') && car.boostFuel > 0.02 && !car.dead;
+      if (car.boosting) { car.boostFuel = Math.max(0, car.boostFuel - dt * 0.33); if ((this._rkT = (this._rkT || 0) - dt) <= 0) { this._rkT = 0.12; this.audio.burst(320, 0.6, 0.2, 0.25); } }
+      if (!this._trickTold) { this._trickTold = true; this.hud.help(this.touch ? 'Roadster: ~y~JUMP~w~ hops over traffic, ~y~◀ ▶~w~ kickflip, ~y~GRIP~w~ suction fan, ~y~BOOST~w~ rockets.' : 'Roadster: ~y~[K]~w~ jump · ~y~[U]~w~ / ~y~[O]~w~ kickflip left / right · ~y~[Y]~w~ suction fan · hold ~y~[G]~w~ rocket boost.', 7); }
+    } else car.boosting = false;
   }
   controls(dt) {
     const inp = this.input; const p = this.player;
@@ -508,7 +541,8 @@ class Game {
       if (inp.hit('KeyH') && car.type.lightbar) { car.siren = !car.siren; car.sirenT = 0; this.audio.beep(); if (car.siren && !this._sirenTold) { this._sirenTold = true; this.hud.help('Lights and siren on. Traffic pulls over for you. Tap [H] again to switch them off, hold it for the horn.', 4); } }
       this.hornT = inp.down('KeyH') ? (this.hornT || 0) + dt : 0;
       if (inp.hit('Comma')) car.setSignal('L'); if (inp.hit('Period')) car.setSignal('R'); if (inp.hit('Slash')) car.hazard = !car.hazard;
-      if (inp.hit('KeyR')) { if (car.dead && car.personal) this.dealer.repairWreck(car); else if (car.up.y < 0.6 || car.speed < 3) car.flip(); }
+      if (inp.hit('KeyR') && !car.isHeli) { if (car.dead && car.personal) this.dealer.repairWreck(car); else if (car.up.y < 0.6 || car.speed < 3) car.flip(); }
+      this.specialControls(dt, car);
       if (car.dead && car.personal) this.hud.help(`Totaled. ${this.touch ? 'Tap [FLIP]' : 'Press [R]'} to repair it for ~g~$200~w~.`, 0.3);
       else if (car.upsideT > 1.5) this.hud.help(this.touch ? 'Tap [FLIP] to put your car back on its wheels.' : 'Press [R] to flip your car back over.', 0.3);
       if (inp.down('KeyH')) for (const h of this.peds.list) if (h.state === 'walk' && Math.hypot(h.pos.x - car.pos.x, h.pos.z - car.pos.z) < 14 && Math.random() < 0.02) { if (Math.random() < 0.5) h.wave = 1.2; else h.panic = 1.2; }

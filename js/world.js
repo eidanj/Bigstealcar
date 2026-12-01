@@ -223,6 +223,30 @@ export class World {
     if (out) { out.h = h; out.nx = nx; out.ny = ny; out.nz = nz; }
     return h;
   }
+  // the highest flat top (a roof, a wall top) under (x, z) that's at or below y: where a helicopter can set down
+  roofAt(x, z, y) {
+    const L = this._rq || (this._rq = []); this.query(x - 0.5, z - 0.5, x + 0.5, z + 0.5, L); let best = -1e9;
+    for (const c of L) {
+      if ((c.k !== 0 && c.k !== 2) || c.solid === false) continue; if (c.y1 > y + 0.6 || c.y1 <= best) continue;
+      if (c.k === 0 ? (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) : c.k === 2 ? this.polyDepth(c, x, z).depth > 0 : false) best = c.y1;
+    }
+    return best;
+  }
+  // an open patch of flat ground r metres across (no buildings, trees, lamps…), as close to (x, z) as possible: a helipad spot
+  findClearing(x, z, r = 7.5) {
+    const L = [], ok = (px, pz) => {
+      const h = this.ground(px, pz); if (h < -0.2) return false;
+      for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (Math.abs(this.ground(px + dx, pz + dz) - h) > 0.05) return false;
+      this.query(px - r, pz - r, px + r, pz + r, L);
+      for (const c of L) { const cx = c.k === 1 ? c.x : c.k === 0 ? clamp(px, c.x0, c.x1) : px, cz = c.k === 1 ? c.z : c.k === 0 ? clamp(pz, c.z0, c.z1) : pz; if (c.k === 2 || Math.hypot(cx - px, cz - pz) < r + (c.r || 0)) return false; }
+      return true;
+    };
+    // parks, plazas and parking lots first (not the middle of a street)
+    const open = this.blocks.filter((b) => b && ['park', 'plaza', 'lot', 'parking'].includes(b.kind)).sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z));
+    for (const b of open.slice(0, 8)) for (let gz = -SLAB + r; gz <= SLAB - r; gz += 4) for (let gx = -SLAB + r; gx <= SLAB - r; gx += 4) if (ok(b.cx + gx, b.cz + gz)) return { x: b.cx + gx, z: b.cz + gz, yaw: 0 };
+    for (let d = 10; d < 220; d += 6) for (let a = 0; a < 24; a++) { const px = x + Math.cos(a / 24 * Math.PI * 2) * d, pz = z + Math.sin(a / 24 * Math.PI * 2) * d; if (ok(px, pz)) return { x: px, z: pz, yaw: 0 }; }
+    return null;
+  }
   // collect colliders overlapping an XZ rectangle
   query(x0, z0, x1, z1, out) {
     out.length = 0; const s = ++this.stamp;
@@ -826,8 +850,8 @@ export class World {
     this.gb.props.box(dx0, dx1, CURB, CURB + 1.05, dz0, dz1, [0.95, 0.95, 0.96]); this.gb.props.box(dx0 - 0.05, dx1 + 0.05, CURB + 1.05, CURB + 1.1, dz0 - 0.1, dz1 + 0.05, [0.2, 0.21, 0.24]);
     this.boxCollider(dx0, dx1, dz0, dz1, 0, CURB + 1.1);
     this.props.sign('SALES', (dx0 + dx1) / 2, CURB + 3.4, z1 - t - 0.1, Math.PI, 3.2, 0.8, { bg: '#0b3d91', fg: '#ffffff', size: 70 });
-    const inside = [{ type: 'super', color: 0xe0661b, x: turn[0][0], z: turn[0][1], yaw: 0.6, spin: 1 }, { type: 'luxury', color: 0x111214, x: turn[1][0], z: turn[1][1], yaw: -0.4, spin: -1 },
-      { type: 'sports', color: 0xd8c33a, x: cx - 14, z: cz + 20.5, yaw: Math.PI / 2 + 0.35 }, { type: 'ev', color: 0xf2f2f0, x: cx + 3, z: cz + 20.6, yaw: -Math.PI / 2 - 0.3 }];
+    const inside = [{ type: 'super', color: 0xe0661b, x: turn[0][0], z: turn[0][1], yaw: 0.6, spin: 1 }, { type: 'phantom', color: 0x0d0d10, x: turn[1][0], z: turn[1][1], yaw: -0.4, spin: -1 },
+      { type: 'sports', color: 0xd8c33a, x: cx - 14, z: cz + 20.5, yaw: Math.PI / 2 + 0.35 }, { type: 'volt', color: 0xb3121b, x: cx + 3, z: cz + 20.6, yaw: -Math.PI / 2 - 0.3 }];
     // outdoor lot: asphalt, painted bays, two rows of cars nose-out to the street, flags and a pylon sign
     this.gb.asphalt.top(cx - L, cx + L, CURB + 0.004, cz - L, cz - 0.6, 12);
     const lot = []; const rows = [cz - 21.5, cz - 9.5]; const outTypes = ['coupe', 'muscle', 'suv', 'pickup', 'minivan', 'wagon', 'classic', 'hatch', 'sedan', 'pickupS', 'van', 'taxi', 'boxtruck', 'dump'];

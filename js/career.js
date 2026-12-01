@@ -1,7 +1,14 @@
 // Big Steal Car — places with jobs: the Big Deal Autos dealership (display cars, buying, your garage) and the
 // San Altekz Police Department (sign up at the front desk, go on duty, answer 911 calls or patrol, arrest suspects).
 import * as THREE from 'three';
-import { CAR_TYPES, DEALER_LIST, PAINT, POLICE_RANKS } from './config.js';
+import { CAR_TYPES, DEALER_LIST, PAINT, POLICE_RANKS, HELI_ROUND } from './config.js';
+// a helipad on open ground near (x, z), painted the first time it's needed
+export function helipadNear(g, x, z, key) {
+  const W = g.world; W.pads = W.pads || {}; if (W.pads[key]) return W.pads[key];
+  const p = W.findClearing(x, z, 7.5) || g.population.spawnPoint(10, 60, false, { x, z }) || { x, z, yaw: 0 };
+  W.helipad(p.x, W.ground(p.x, p.z), p.z, 6.5); W.pads[key] = p; return p;
+}
+export const giveHeliAmmo = (g) => { g.save.heliAmmo = Math.max(g.save.heliAmmo || 0, HELI_ROUND.n * HELI_ROUND.start); };
 import { Character, SKIN } from './humans.js';
 import { randomLook } from './peds.js';
 import { R, clamp, fmtMoney } from './util.js';
@@ -57,6 +64,7 @@ export class Dealer {
     if (g.cash < t.price) return `You need ${fmtMoney(t.price - g.cash)} more for the ${t.name}.`;
     const col = t.fixedColor ?? this.color;
     g.addCash(-t.price); g.save.garage.push({ type: key, color: col }); if (g.save.garage.length > 16) g.save.garage.shift();
+    if (t.heli) giveHeliAmmo(g); // comes with two rounds for the minigun
     g.stats.carsBought = (g.stats.carsBought || 0) + 1; g.saveGame(); g.audio.register();
     this.deliver(g.save.garage.length - 1);
     return 'ok';
@@ -67,7 +75,9 @@ export class Dealer {
     if (e.wrecked) { if (g.cash < REPAIR) return `Fixing your totaled ${CAR_TYPES[e.type].name} costs ${fmtMoney(REPAIR)}. You need ${fmtMoney(REPAIR - g.cash)} more.`; g.addCash(-REPAIR); e.wrecked = false; g.saveGame(); }
     if (this.personal && this.personal !== g.playerCar && g.cars.includes(this.personal)) g.removeCar(this.personal);
     // (if one of your other cars is sitting in the delivery bay, it rolls out on the street out front instead)
-    const bay = claimSpot(g, [this.spot.bay]) || g.population.spawnPoint(5, 35, false, this.spot.bay) || this.spot.bay;
+    const heli = CAR_TYPES[e.type].heli; // helicopters go to the helipad
+    const bay = heli ? helipadNear(g, this.spot.x, this.spot.z, 'dealer') : claimSpot(g, [this.spot.bay]) || g.population.spawnPoint(5, 35, false, this.spot.bay) || this.spot.bay;
+    if (heli) for (const c of [...g.cars]) if (c !== g.playerCar && !c.personal && Math.hypot(c.pos.x - bay.x, c.pos.z - bay.z) < 7) g.removeCar(c);
     const car = new g.Vehicle(g, e.type, e.color, bay.x, bay.z, bay.yaw, 0);
     car.role = 'parked'; car.owned = true; car.personal = true; car.keep = true; car.sleeping = false; car.garage = e; g.cars.push(car); this.personal = car;
     g.hud.waypoint = [bay.x, bay.z]; g.hud.routeCache = null; return 'ok';
@@ -149,12 +159,21 @@ export class PoliceJob {
     // your own car parked in the unit bay stays put: the cruiser takes the next free bay (or the street) instead
     const bay = claimSpot(g, ps.unitBays || [ps.unitBay]) || g.population.spawnPoint(6, 40, false, ps.unitBay) || ps.unitBay;
     const car = new g.Vehicle(g, this.rank.car, 0, bay.x, bay.z, bay.yaw, 0); car.role = 'parked'; car.owned = true; car.keep = true; car.unit = true; car.sleeping = false; g.cars.push(car); this.unit = car;
+    this.spawnHeli();
+  }
+  // the Commissioner also gets the police helicopter, on a helipad near the station
+  spawnHeli() {
+    const g = this.g, ps = g.world.specials.police; if (!this.rank.heli || (this.heliUnit && g.cars.includes(this.heliUnit) && !this.heliUnit.dead)) return;
+    const pad = helipadNear(g, ps.x ?? ps.unitBay.x, ps.z ?? ps.unitBay.z, 'police'); giveHeliAmmo(g);
+    for (const c of [...g.cars]) if (c !== g.playerCar && !c.personal && !c.unit && Math.hypot(c.pos.x - pad.x, c.pos.z - pad.z) < 7) g.removeCar(c);
+    const h = new g.Vehicle(g, this.rank.heli, 0, pad.x, pad.z, pad.yaw || 0, 0); h.role = 'parked'; h.owned = true; h.keep = true; h.unit = true; g.cars.push(h); this.heliUnit = h;
   }
   offDuty(silent) {
     const g = this.g; if (!this.onDuty) return; this.onDuty = false; this.endCall(null);
     if (this.civvies) this.relook(this.civvies); this.civvies = null;
     if (this.lentPistol) { const W = g.weapons; W.owned.pistol = false; if (W.cur === 'pistol') W.select('fists'); this.lentPistol = false; }
     if (this.unit && this.unit !== g.playerCar && g.cars.includes(this.unit)) g.removeCar(this.unit); else if (this.unit) { this.unit.keep = false; this.unit.unit = false; }
+    const hu = this.heliUnit; if (hu && hu !== g.playerCar && g.cars.includes(hu)) g.removeCar(hu); else if (hu) { hu.keep = false; hu.unit = false; } this.heliUnit = null;
     this.unit = null; g.hud.objective(''); if (!silent) g.hud.help('Shift over. Nice work out there, officer.', 3); g.saveGame();
   }
   fire(why) {
@@ -232,7 +251,12 @@ export class PoliceJob {
   reward(base, title, sub) {
     const g = this.g; const was = this.rankIndex; const pay = this.payFor(base);
     g.addCash(pay); this.s.earned += pay; g.hud.stunt(title, sub, pay); g.audio.passed();
-    if (this.rankIndex > was) setTimeout(() => { g.hud.big('PROMOTED', `You are now a ~b~${this.rank.name}~w~. Pay x${this.rank.pay}${this.rank.car === 'policeSUV' && POLICE_RANKS[was].car !== 'policeSUV' ? ' · new unit: Interceptor Utility' : ''}`, 'passed', 4); g.audio.chime(true); }, 1600);
+    if (this.rankIndex > was) setTimeout(() => {
+      const R = this.rank, old = POLICE_RANKS[was]; const perks = [];
+      if (R.car !== old.car) perks.push(`new unit: ${CAR_TYPES[R.car].name}`); if (R.heli && !old.heli) perks.push('and the police helicopter');
+      g.hud.big('PROMOTED', `You are now a ~b~${R.name}~w~. Pay x${R.pay}${perks.length ? ' · ' + perks.join(' ') : ''}`, 'passed', 4); g.audio.chime(true);
+      if (this.onDuty && R.car !== old.car && this.unit && this.unit !== g.playerCar) { g.removeCar(this.unit); this.unit = null; this.spawnUnit(); } else if (this.onDuty && R.heli && !old.heli) this.spawnHeli();
+    }, 1600);
     g.saveGame();
   }
   // ---------- backup: NPC units that respond to the same call ----------

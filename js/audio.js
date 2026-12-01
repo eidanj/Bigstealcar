@@ -136,6 +136,7 @@ export class AudioEngine {
   c4Beep(pos) { const a = this.att(pos, 10); if (a < 0.04) return; this.tone(2600, 'square', 0.04, 0.05 * a); }
   stick() { this.burst(1200, 2, 0.05, 0.2, 'bandpass'); this.tone(300, 'square', 0.03, 0.08); }
   detonator() { this.tone(1200, 'square', 0.05, 0.1); this.tone(1600, 'square', 0.08, 0.1, 0.06); }
+  rotor(pos, k) { const a = this.att(pos, 40) * k; if (a < 0.02) return; this.burst(150, 0.9, 0.09, 0.42 * a); this.burst(900, 0.6, 0.05, 0.08 * a, 'bandpass'); }
   fire(pos, k) { const a = this.att(pos, 12) * k; if (a < 0.03) return; this.burst(500 + Math.random() * 400, 0.6, 0.25, 0.08 * a); }
   hitBody(pos) { const a = this.att(pos, 20); this.burst(260, 1.2, 0.08, 0.45 * a); this.tone(95, 'sine', 0.08, 0.35 * a, 0, this.sfx, 60); }
   ricochet(pos) { const a = this.att(pos, 18); this.tone(2200 + Math.random() * 1800, 'sine', 0.28, 0.06 * a, 0, this.sfx, 700 + Math.random() * 400); }

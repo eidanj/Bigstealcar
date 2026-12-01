@@ -42,6 +42,7 @@
       <div class="bars"><div id="hpBar" class="bar"><i></i></div><div id="armorBar" class="bar armor"><i></i></div><div id="carBar" class="bar car"><i></i></div></div>
     </div>
     <div id="speedo" class="hidden"><canvas id="speedCanvas"></canvas></div>
+    <div id="vstat" class="hidden"></div>
     <div id="vehName"></div>
     <div id="areaName"></div>
     <div id="radioName"></div>
@@ -71,6 +72,16 @@
     <button data-key="KeyF" class="tb exit car">EXIT</button>
     <button data-key="KeyH" class="tb sm horn car">HORN</button>
     <button data-key="KeyR" class="tb flip car">FLIP</button>
+    <button data-key="Space" class="tb hup car air">UP</button>
+    <button data-key="KeyZ" class="tb hdown car air">DOWN</button>
+    <button data-key="Mouse0" class="tb hfire car">FIRE</button>
+    <button data-key="KeyG" class="tb sm boost car">BOOST</button>
+    <div class="trickrow car">
+      <button data-key="KeyU" class="tb sm" aria-label="Kickflip left">◀ FLIP</button>
+      <button data-key="KeyK" class="tb sm">JUMP</button>
+      <button data-key="KeyO" class="tb sm" aria-label="Kickflip right">FLIP ▶</button>
+      <button data-key="KeyY" class="tb sm grip">GRIP</button>
+    </div>
     <div class="sigs car">
       <button data-key="Comma" class="tb sm sig" aria-label="Left signal"><svg viewBox="0 0 40 40"><path d="M6 20 L17 9 V15 H33 V25 H17 V31 Z"/></svg></button>
       <button data-key="Slash" class="tb sm sig" aria-label="Hazards"><svg viewBox="0 0 40 40"><path d="M20 5 L36 33 H4 Z" fill="none" stroke="#ff4d4d" stroke-width="4" stroke-linejoin="round"/><path d="M20 15 L28 29 H12 Z" fill="none" stroke="#ff4d4d" stroke-width="3" stroke-linejoin="round"/></svg></button>

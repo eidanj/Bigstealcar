@@ -1,6 +1,6 @@
 // Big Steal Car — menus: Altekz intro, GTA-style main menu, loading screen, settings, pause menu with map.
 import { $, el, fmtMoney, clamp } from './util.js';
-import { VERSION, WEAPONS, ARMOR_PRICE, CAR_TYPES, PAINT, POLICE_RANKS } from './config.js';
+import { VERSION, WEAPONS, ARMOR_PRICE, CAR_TYPES, PAINT, POLICE_RANKS, HELI_ROUND } from './config.js';
 import { wsvg } from './hud.js';
 
 const TIPS = [
@@ -33,6 +33,8 @@ const TIPS = [
 const CONTROLS = [
   ['On foot', [['W A S D', 'Move'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['F / E', 'Enter or steal a car'], ['Mouse', 'Look around']]],
   ['Driving', [['W / S', 'Accelerate / brake & reverse'], ['A / D', 'Steer'], ['Space', 'Handbrake drift'], ['F / E', 'Exit (bail out at speed)'], ['H', 'Horn'], [', / .', 'Left / right turn signal'], ['/', 'Hazard lights'], ['Q', 'Radio station'], ['V', 'Camera view'], ['C', 'Look behind'], ['R', 'Flip car upright'], ['W S A D in the air', 'Flip and roll']]],
+  ['Helicopter', [['Space / Z', 'Climb / sink'], ['W / S', 'Fly forward / back'], ['A / D', 'Turn'], ['Mouse + left click', 'Aim and fire the minigun'], ['Right mouse / V', 'Turret camera']]],
+  ['Phantom X · Roadster', [['Double-tap Space', 'Phantom X: fly / land (Space climb, Z sink)'], ['K', 'Roadster: jump'], ['U / O', 'Roadster: kickflip left / right'], ['Y', 'Roadster: suction fan'], ['Hold G', 'Roadster: rocket boost']]],
   ['Weapons', [['Left mouse', 'Punch / shoot / throw'], ['Right mouse', 'Aim (sniper: scope · grenades: shows the arc)'], ['1-9, 0, -, = / wheel', 'Switch weapon'], ['R', 'Reload (C-4: detonate)'], ['B', 'Detonate C-4 (also from a car)'], ['F at a counter', 'Shop at Blast Barn']]],
   ['Police job', [['F at the station door', 'Join / start or end a shift'], ['H (tap)', 'Lights and siren in a cruiser'], ['H (hold)', 'Horn'], ['Right mouse at a suspect', 'Hold them at gunpoint'], ['Sprint into a runner', 'Tackle'], ['F next to a suspect', 'Arrest / write a ticket']]],
   ['Car dealership', [['F at the sales desk', 'Buy cars, deliver your own']]],
@@ -134,7 +136,7 @@ export class UI {
   }
   dealerAct(act) {
     const g = this.g; const [k, v] = act.split(':');
-    if (k === 'buy') { const r = g.dealer.buy(v); if (r === 'ok') { this.renderDealer(`Congratulations! Your new ${CAR_TYPES[v].name} is waiting at the delivery bay outside.`); g.audio.chime(true); } else { g.audio.uiBack(); this.renderDealer(r); } }
+    if (k === 'buy') { const r = g.dealer.buy(v); if (r === 'ok') { this.renderDealer(CAR_TYPES[v].heli ? `Congratulations! Your ${CAR_TYPES[v].name} is waiting on the helipad (follow the waypoint). Two minigun rounds included.` : `Congratulations! Your new ${CAR_TYPES[v].name} is waiting at the delivery bay outside.`); g.audio.chime(true); } else { g.audio.uiBack(); this.renderDealer(r); } }
     else if (k === 'deliver') { const was = g.save.garage[+v] && g.save.garage[+v].wrecked; const r = g.dealer.deliver(+v); if (r === 'ok') { g.audio.ui(); this.renderDealer(was ? 'Fixed up good as new and brought round to the delivery bay. -$200' : 'Your car has been brought round to the delivery bay.'); } else { g.audio.uiBack(); this.renderDealer(r); } }
   }
   renderDealer(msg) {
@@ -187,6 +189,8 @@ export class UI {
       const dmg = w.blast ? 1 : (w.dmg * (w.pellets || 1)) / 115, rate = w.melee ? 0.25 : clamp(0.026 / w.rate, 0.05, 1), range = w.melee ? 0.04 : w.range / 170;
       rows.push(`<div class="sRow" data-item="${k}">${wsvg(k)}<div><b>${w.name}</b><p>${w.desc}</p><div class="sStats">${stat('DMG', dmg)}${stat('RATE', rate)}${stat('RANGE', range)}</div></div>${btn}</div>`);
     }
+    const hasHeli = g.save.garage.some((e) => CAR_TYPES[e.type] && CAR_TYPES[e.type].heli) || (g.police.rank && g.police.rank.heli);
+    if (hasHeli) rows.push(`<div class="sRow" data-item="heliammo">${wsvg('minigun')}<div><b>Minigun Rounds</b><p>120 bullets for your helicopter's nose gun.</p><div class="sStats"><span>LOADED ${g.save.heliAmmo || 0}</span></div></div><div class="sBuy ammo ${g.cash < HELI_ROUND.price ? 'poor' : ''}">+1 ROUND<small>${fmtMoney(HELI_ROUND.price)}</small></div></div>`);
     rows.push(`<div class="sRow" data-item="armor"><svg viewBox="0 0 80 40" fill="#4ea8ff" stroke="#111" stroke-width="2.5"><path d="M40 3l18 5v11c0 9-8 15-18 18C30 34 22 28 22 19V8z"/></svg><div><b>Body Armor</b><p>Soaks up most of the damage from police gunfire.</p><div class="sStats"><span>ARMOR ${Math.round(W.armor)}/100</span></div></div><div class="sBuy ${W.armor >= 100 ? 'owned' : g.cash < ARMOR_PRICE ? 'poor' : ''}">${W.armor >= 100 ? 'FULL' : 'BUY'}<small>${fmtMoney(ARMOR_PRICE)}</small></div></div>`);
     $('#shopList').innerHTML = rows.join(''); $('#shopCash').textContent = fmtMoney(g.cash); $('#shopMsg').textContent = msg || '';
   }

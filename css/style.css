@@ -318,6 +318,23 @@ body.prompting #touch .enter { animation: tbPulse 0.9s ease-in-out infinite; bac
 #touch .weap { right: calc(var(--sr) + var(--u) * 3.0); bottom: calc(var(--sb) + var(--u) * 1.3); }
 #touch .reload { right: calc(var(--sr) + var(--u) * 3.0); bottom: calc(var(--sb) + var(--u) * 0.25); }
 body.melee #touch .aim, body.melee #touch .reload { display: none; }
+/* special vehicles: helicopter (UP/DOWN/FIRE), flying car (UP/DOWN), roadster (tricks + BOOST) */
+#touch .air, #touch .hfire, #touch .boost, #touch .trickrow { display: none; }
+#touch .hup { right: calc(var(--sr) + var(--u) * 0.18); bottom: calc(var(--sb) + var(--u) * 2.19); width: calc(var(--u) * 1.3); height: calc(var(--u) * 0.85); border-radius: calc(var(--u) * 0.28); background: rgba(40,170,80,0.42); }
+#touch .hdown { right: calc(var(--sr) + var(--u) * 2.86); bottom: calc(var(--sb) + var(--u) * 1.84); background: rgba(200,40,40,0.4); }
+#touch .hfire { left: calc(var(--sl) + var(--u) * 0.18); bottom: calc(var(--sb) + var(--u) * 1.95); width: calc(var(--u) * 1.3); height: calc(var(--u) * 1.0); background: rgba(229,57,53,0.5); }
+#touch .boost { right: calc(var(--sr) + var(--u) * 2.86); bottom: calc(var(--sb) + var(--u) * 1.84); background: rgba(255,120,20,0.5); }
+#touch .trickrow { position: absolute; left: calc(var(--sl) + var(--u) * 0.18); bottom: calc(var(--sb) + var(--u) * 1.95); gap: calc(var(--u) * 0.14); }
+#touch .trickrow .tb { position: relative; } #touch .trickrow .grip.on2 { background: rgba(40,170,80,0.6); }
+body.heli #touch .drift, body.heli #touch .horn, body.heli #touch .sigs, body.heli #touch .flip, body.heli #touch .det { display: none !important; }
+body.heli #touch .air, body.armed #touch .hfire { display: flex; }
+body.flying #touch .drift, body.flying #touch .horn, body.flying #touch .det { display: none !important; } body.flying #touch .air { display: flex; }
+body.roadster #touch .sigs, body.roadster #touch .horn { display: none !important; } body.roadster #touch .boost { display: flex; } body.roadster #touch .trickrow { display: flex; }
+#vstat { position: absolute; right: 22px; bottom: 226px; font: 700 13px/1 var(--big, sans-serif); letter-spacing: 0.1em; color: #fff; text-shadow: 1px 1px 0 #000; text-align: right; min-width: 150px; }
+#vstat i { display: inline-block; vertical-align: middle; width: 90px; height: 7px; margin-left: 6px; background: rgba(255,255,255,0.2); border: 1px solid rgba(0,0,0,0.5); }
+#vstat i b { display: block; height: 100%; background: linear-gradient(90deg, #ff6a00, #ffd166); }
+@media (max-height: 560px) { #vstat { bottom: 176px; } }
+body.touch #vstat { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--sb) + var(--u) * 2.05); text-align: center; font-size: calc(var(--u) * 0.2); }
 #touch .det { display: none; right: calc(var(--sr) + var(--u) * 3.0); bottom: calc(var(--sb) + var(--u) * 2.35); background: rgba(229,57,53,0.55); }
 body.driving #touch .det { right: calc(var(--sr) + var(--u) * 2.86); bottom: calc(var(--sb) + var(--u) * 1.84); } body.driving.charges #touch .horn { display: none; } /* (a planted charge takes the horn button's spot) */
 body.charges #touch .det { display: flex; animation: detPulse 1.1s ease-in-out infinite; }

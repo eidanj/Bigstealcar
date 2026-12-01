@@ -1,7 +1,7 @@
 // Big Steal Car — weapons: fists, bat and guns for the player, police return fire, tracers, muzzle flashes, the gun store.
 // Teen rating: anyone who takes too many hits is knocked out (dizzy stars), then gets up and runs off. No blood.
 import * as THREE from 'three';
-import { WEAPONS, WEAPON_ORDER, ARMOR_PRICE } from './config.js';
+import { WEAPONS, WEAPON_ORDER, ARMOR_PRICE, HELI_ROUND } from './config.js';
 const slotKey = (sl) => (typeof sl === 'number' ? 'Digit' + sl : sl);
 const LONG = { smg: 1, shotgun: 1, rifle: 1, sniper: 1, rpg: 1, bazooka: 1, gl: 1 };
 import { clamp } from './util.js';
@@ -82,6 +82,7 @@ export class Weapons {
   // ---------- shop ----------
   buy(item) {
     const g = this.g;
+    if (item === 'heliammo') { if (g.cash < HELI_ROUND.price) return 'Not enough cash.'; if ((g.save.heliAmmo || 0) >= 1200) return 'The ammo bay is full (1,200).'; g.addCash(-HELI_ROUND.price); g.save.heliAmmo = Math.min(1200, (g.save.heliAmmo || 0) + HELI_ROUND.n); g.audio.register(); g.saveGame(); return 'ok'; }
     if (item === 'armor') { if (this.armor >= 100) return 'Armor already full.'; if (g.cash < ARMOR_PRICE) return 'Not enough cash.'; g.addCash(-ARMOR_PRICE); this.armor = 100; g.audio.register(); g.saveGame(); return 'ok'; }
     const w = WEAPONS[item]; if (!w) return 'Unknown item.';
     if (!this.owned[item]) {
@@ -240,7 +241,7 @@ export class Weapons {
     return best;
   }
   targets() { const g = this.g; const t = this._t || (this._t = []); t.length = 0; for (const p of g.peds.list) t.push(p); for (const c of g.peds.cops) t.push(c); return t; }
-  raycast(o, d, tMin, tMax, ignore) {
+  raycast(o, d, tMin, tMax, ignore, ignoreCar) {
     const g = this.g; let best = { t: tMax, kind: null };
     for (const ch of this.targets()) {
       if (ch === ignore || !ch.visible || ch.slot == null) continue;
@@ -251,6 +252,7 @@ export class Weapons {
       for (const [hy, r, head] of spheres) { _c.copy(ch.pos); _c.y += hy; const t = raySphere(o, d, _c, r); if (t > tMin && t < best.t) best = { t, kind: 'char', ch, head }; }
     }
     for (const car of g.cars) {
+      if (car === ignoreCar) continue;
       _b.subVectors(car.pos, o); const along = _b.dot(d); if (along < tMin - 4 || along > best.t + 4) continue;
       const perp = _b.addScaledVector(d, -along).length(); if (perp > car.radius + 1) continue;
       _q.copy(car.quat).invert(); const lo = _a.subVectors(o, car.pos).applyQuaternion(_q); const ld = _c.copy(d).applyQuaternion(_q);

@@ -196,10 +196,10 @@ export class Explosives {
       const f = 1 - d / r, wasDead = car.dead, total = o.car === car || (B.kill > 0 && d < r * B.kill);
       const dir = _b.subVectors(car.pos, p); dir.y = 0; const dl = dir.length(); if (dl > 0.01) dir.multiplyScalar(1 / dl); else dir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
       const near = _c.set(cx, cy, cz).applyQuaternion(car.quat).add(car.pos);
-      car.dent(near, dir, total ? car.health + 80 : B.power * f * f);
+      car.dent(near, dir, total ? car.health + 80 : B.power * f * f, 1.7);
       // a few more creases around the side that took it
       const ldir = _d.copy(dir).applyQuaternion(_q);
-      for (let k = 0; k < (total ? 4 : 2); k++) car.model.deform(cx + (Math.random() - 0.5) * car.ex, cy + car.comH + (Math.random() - 0.3) * car.ey, cz + (Math.random() - 0.5) * car.ez * 1.2, ldir.x, -0.3 - Math.random() * 0.4, ldir.z, 0.06 + f * 0.05);
+      for (let k = 0; k < (total ? 4 : 2); k++) car.soft.dent(cx + (Math.random() - 0.5) * car.ex, cy + car.comH + (Math.random() - 0.3) * car.ey, cz + (Math.random() - 0.5) * car.ez * 1.2, ldir.x, -0.3 - Math.random() * 0.4, ldir.z, 0.04 + f * 0.04);
       const push = B.push * (0.25 + f * 0.75) * Math.min(1.25, 1500 * car.invMass);
       car.vel.addScaledVector(dir, push * 0.75); car.vel.y += push * 0.7;
       car.angVel.x += (Math.random() - 0.5) * push * 0.4; car.angVel.z += (Math.random() - 0.5) * push * 0.4; car.angVel.y += (Math.random() - 0.5) * push * 0.25; car.wake();

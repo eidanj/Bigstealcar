@@ -86,10 +86,38 @@ export const CAR_TYPES = {
     lamp: { hs: 'policeStrobe', ts: 'policeTail', gs: 'police', f: { hw: 0.5, hh: 0.16, hy: 0.11, turn: 'out', drl: 'under' }, r: { k: 'horiz', tw: 0.5, th: 0.15 } },
   },
   policeSUV: {
-    name: 'Interceptor Utility', cls: 'Police', base: 'suv', livery: 'police', fixedColor: 0x14161a, mass: 2250, age: 'new',
+    name: 'Interceptor Utility', cls: 'Police', base: 'suv', livery: 'police', fixedColor: 0x14161a, mass: 2250, age: 'new', tough: 1.25,
     power: 270e3, fmax: 11500, vmax: 60, grip: 1.2, sus: 1.05, lightbar: true, pushbar: true, rack: false,
     lamp: { hs: 'ledMatrixBlue', ts: 'vertBlue', gs: 'police', f: { hw: 0.52, hh: 0.18, hy: 0.11, turn: 'in', drl: 'top' }, r: { k: 'vert', tw: 0.18, th: 0.52, ty: 0.02 }, g: { w: 0.24, h: 0.22, y: 0.1 } },
   },
+  // the Vortex GT's speed with the Interceptor Utility's toughness (armor: damage taken; tough: how much the body folds)
+  policeGT: {
+    name: 'Pursuit GT', cls: 'Police', base: 'sports', livery: 'police', fixedColor: 0x14161a, mass: 1450, age: 'new', armor: 0.64, tough: 1.25,
+    power: 330e3, fmax: 11000, vmax: 78, grip: 1.36, sus: 1.35, lightbar: true, pushbar: true, spoiler: true,
+    lamp: { hs: 'policeBlade', ts: 'policeChevron', gs: 'policeSlats', f: { hw: 0.56, hh: 0.11, hy: 0.1, turn: 'in', drl: 'under' }, r: { k: 'horiz', tw: 0.46, th: 0.12 }, g: { w: 0.26, h: 0.12, y: 0.13 } },
+  },
+  // no speed limiter, and a double-tap of Space and it flies
+  phantom: {
+    name: 'Phantom X', cls: 'Illegal', mass: 1500, L: 4.85, W: 2.05, H: 1.08, clear: 0.1, wheelR: 0.36, wheelW: 0.34, wb: 2.85, track: 1.76, doors: 2,
+    power: 1.15e6, fmax: 17500, vmax: 150, drive: 'awd', grip: 1.55, steer: 0.52, sus: 1.6, spoiler: true, age: 'new', price: 300000, fly: true, underglow: 0x9b30ff,
+    prof: { noseH: 0.36, hoodH: 0.62, beltH: 0.68, deckH: 0.78, tailH: 0.72, ws: 1.2, rf: 0.12, rr: -0.9, rg: -2.15 },
+    lamp: { hs: 'phantomBlade', ts: 'phantomHalo', gs: 'phantomVent', f: { hw: 0.6, hh: 0.09, hy: -0.03, turn: 'none', drl: 'under', slope: true }, r: { k: 'bar', tw: 0.52, th: 0.07, ty: 0.04 }, g: { w: 0.34, h: 0.1, y: 0.19 } },
+  },
+  // stupid-quick electric roadster with cold-gas thrusters (jump, kickflips), a suction fan and rockets
+  volt: {
+    name: 'Voltaic Roadster', cls: 'Electric', mass: 1300, L: 3.98, W: 1.86, H: 1.13, clear: 0.12, wheelR: 0.33, wheelW: 0.29, wb: 2.36, track: 1.6, doors: 2,
+    power: 680e3, fmax: 21000, vmax: 100, drive: 'awd', grip: 1.6, steer: 0.6, sus: 1.4, electric: true, age: 'new', price: 120000, tricks: true,
+    prof: { noseH: 0.48, hoodH: 0.7, beltH: 0.77, deckH: 0.84, tailH: 0.8, ws: 0.4, rf: -0.25, rr: -0.85, rg: -1.38 },
+    lamp: { hs: 'voltEye', ts: 'voltArc', gs: 'voltPanel', f: { hw: 0.5, hh: 0.12, hy: 0.09, turn: 'in', drl: 'top' }, r: { k: 'bar', tw: 0.5, th: 0.08, ty: 0.05 }, g: { w: 0.2, h: 0.08, y: 0.14 } },
+  },
+  // helicopters (their own model and flight physics: see heli.js). gun: a nose minigun
+  heli: {
+    name: 'Sparrow', cls: 'Heli', heli: true, mass: 1700, L: 4.4, W: 1.9, H: 2.5, clear: 0.0, wheelR: 0.3, wheelW: 0.2, wb: 2.6, track: 1.9,
+    power: 400e3, fmax: 9000, vmax: 62, drive: 'awd', grip: 1, steer: 0.6, sus: 1, age: 'new', price: 100000, gun: true, rotorR: 5.4, tail: 4.6,
+    prof: { seatY: 0.78, cabH: 2.15, ws: 1.35, rr: -0.35, hoodH: 2.0, beltH: 1.3, noseH: 1.0, tailH: 1.3, deckH: 1.3, rf: 0.9, rg: -0.6 }, // (where the seats and door are)
+  },
+  policeHeli: { name: 'Police Sparrow', cls: 'Heli', base: 'heli', livery: 'police', fixedColor: 0x14161a, gun: true, searchlight: true },
+  medHeli: { name: 'Air Medic', cls: 'Heli', base: 'heli', livery: 'medic', fixedColor: 0xf2f2f2, gun: false },
   van: {
     name: 'Haulmark', cls: 'Van', mass: 2600, L: 5.3, W: 2.06, H: 2.35, clear: 0.24, wheelR: 0.38, wheelW: 0.26, wb: 3.3, track: 1.72, doors: 2,
     power: 150e3, fmax: 9000, vmax: 42, drive: 'rwd', grip: 1.0, steer: 0.62, sus: 0.8, cargo: true, age: 'old', price: 6500,
@@ -174,7 +202,8 @@ for (const k in CAR_TYPES) {
 export const TRAFFIC_MIX = [['sedan', 22], ['hatch', 16], ['suv', 13], ['taxi', 10], ['van', 6], ['muscle', 4], ['sports', 3], ['coupe', 5], ['luxury', 4], ['wagon', 6], ['ev', 6], ['classic', 2], ['minivan', 7], ['pickup', 8], ['pickupS', 5], ['boxtruck', 4], ['dump', 2]];
 export const PARKED_MIX = [['sedan', 18], ['hatch', 15], ['suv', 13], ['muscle', 8], ['sports', 8], ['van', 4], ['super', 3], ['taxi', 3], ['coupe', 6], ['luxury', 5], ['wagon', 6], ['ev', 6], ['classic', 4], ['minivan', 6], ['pickup', 6], ['pickupS', 5]];
 // what the dealership sells, cheapest first
-export const DEALER_LIST = ['hatch', 'pickupS', 'taxi', 'sedan', 'wagon', 'minivan', 'van', 'pickup', 'suv', 'boxtruck', 'coupe', 'ev', 'dump', 'muscle', 'luxury', 'classic', 'sports', 'super'];
+export const DEALER_LIST = ['hatch', 'pickupS', 'taxi', 'sedan', 'wagon', 'minivan', 'van', 'pickup', 'suv', 'boxtruck', 'coupe', 'ev', 'dump', 'muscle', 'luxury', 'classic', 'sports', 'super', 'heli', 'volt', 'phantom'];
+export const HELI_ROUND = { n: 120, price: 300, start: 2 }; // minigun: 120 bullets a round, 2 rounds with the helicopter
 
 export const WANTED = {
   thresholds: [0, 12, 55, 130, 240, 400], // heat needed for 1..5 stars
@@ -185,10 +214,15 @@ export const WANTED = {
 // police career: ranks by arrests, pay multiplier, and which cruiser the rank gets
 export const POLICE_RANKS = [
   { name: 'Officer', at: 0, pay: 1, car: 'police' },
-  { name: 'Senior Officer', at: 5, pay: 1.25, car: 'police' },
-  { name: 'Sergeant', at: 12, pay: 1.5, car: 'policeSUV' },
-  { name: 'Lieutenant', at: 25, pay: 1.8, car: 'policeSUV' },
-  { name: 'Captain', at: 45, pay: 2.2, car: 'policeSUV' },
+  { name: 'Senior Officer', at: 5, pay: 1.15, car: 'police' },
+  { name: 'Sergeant', at: 12, pay: 1.3, car: 'policeSUV' },
+  { name: 'Lieutenant', at: 22, pay: 1.45, car: 'policeSUV' },
+  { name: 'Captain', at: 35, pay: 1.6, car: 'policeSUV' },
+  { name: 'Commander', at: 50, pay: 1.8, car: 'policeGT' }, // three ranks after the Utility: the Pursuit GT
+  { name: 'Deputy Chief', at: 68, pay: 2.0, car: 'policeGT' },
+  { name: 'Assistant Chief', at: 90, pay: 2.2, car: 'policeGT' },
+  { name: 'Chief of Police', at: 115, pay: 2.4, car: 'policeGT' },
+  { name: 'Commissioner', at: 145, pay: 2.6, car: 'policeGT', heli: 'policeHeli' }, // four after that: the police helicopter
 ];
 
 export const DEFAULT_SETTINGS = {
