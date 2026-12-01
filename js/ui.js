@@ -156,7 +156,7 @@ export class UI {
   }
   policeAct(act) {
     const g = this.g, P = g.police; let r = 'ok', msg = '';
-    if (act === 'join') { r = P.join(); msg = r === 'ok' ? 'Welcome to the San Altekz Police Department, officer. Suit up and pick a shift.' : r; }
+    if (act === 'join') { r = P.join(); msg = r === 'ok' ? 'Welcome to the Lost Angels Police Department, officer. Suit up and pick a shift.' : r; }
     else if (act === 'calls' || act === 'patrol') { r = P.goOnDuty(act); msg = r === 'ok' ? (act === 'calls' ? 'You\'re on 911 calls. Your cruiser is parked out front. Dispatch will send you jobs.' : 'You\'re on patrol. Your cruiser is parked out front. Cover ground and stop crime you see.') : r; if (r === 'ok') setTimeout(() => g.closeShop(), 900); }
     else if (act === 'off') { P.offDuty(); msg = 'Shift over. See you tomorrow.'; }
     else if (act === 'resign') { P.resign(); msg = 'You handed in your badge.'; }
@@ -165,7 +165,7 @@ export class UI {
   }
   renderPolice(msg) {
     const g = this.g, P = g.police, s = P.s; const rows = []; const nx = P.nextRank;
-    const row = (act, title, desc, btn, cls = '') => `<div class="sRow desk ${cls}" data-act="${act}"><svg viewBox="0 0 80 40"><path d="M40 4l20 6v10c0 9-9 15-20 17C29 35 20 29 20 20V10z" fill="#4ea8ff" stroke="#111" stroke-width="2.5"/><text x="40" y="26" font-size="12" text-anchor="middle" fill="#111" font-weight="bold">SAPD</text></svg><div><b>${title}</b><p>${desc}</p></div><div class="sBuy">${btn}</div></div>`;
+    const row = (act, title, desc, btn, cls = '') => `<div class="sRow desk ${cls}" data-act="${act}"><svg viewBox="0 0 80 40"><path d="M40 4l20 6v10c0 9-9 15-20 17C29 35 20 29 20 20V10z" fill="#4ea8ff" stroke="#111" stroke-width="2.5"/><text x="40" y="26" font-size="12" text-anchor="middle" fill="#111" font-weight="bold">LAPD</text></svg><div><b>${title}</b><p>${desc}</p></div><div class="sBuy">${btn}</div></div>`;
     if (!s.joined) rows.push(row('join', 'Join the force', 'Sign up as an officer. Answer 911 calls or patrol the city, arrest suspects and get paid. Climb the ranks for better pay and a bigger cruiser.', 'APPLY'));
     else {
       rows.push(`<div class="badge"><b>${P.rank.name.toUpperCase()}</b><span>${s.arrests} arrests · ${s.tickets} tickets · ${fmtMoney(s.earned)} earned</span>${nx ? `<span>Next rank: ${nx.name} at ${nx.at} arrests · pay x${nx.pay}</span>` : '<span>Top rank. The city is yours to protect.</span>'}</div>`);

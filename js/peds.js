@@ -60,11 +60,13 @@ export class Peds {
   // threat scan: fast cars heading at us, honks
   threat(ch) {
     const g = this.game; let best = null;
+    let bt = 9;
     for (const car of g.cars) {
-      if (!car.driver || car.speed < 6) continue;
-      const dx = ch.pos.x - car.pos.x, dz = ch.pos.z - car.pos.z; const d2 = dx * dx + dz * dz; if (d2 > 196) continue;
+      if (!car.driver || car.speed < 5) continue;
+      const dx = ch.pos.x - car.pos.x, dz = ch.pos.z - car.pos.z; const d2 = dx * dx + dz * dz; const range = 12 + car.speed * 0.9; if (d2 > range * range) continue; // (fast cars are noticed from further away)
       const vx = car.vel.x / car.speed, vz = car.vel.z / car.speed; const along = dx * vx + dz * vz; if (along < -2) continue;
-      const lat = dx * vz - dz * vx; if (Math.abs(lat) < 3.6 + car.speed * 0.08) best = { car, lat, vx, vz };
+      const lat = dx * vz - dz * vx; const t = Math.max(0, along) / car.speed; // seconds until it's level with us
+      if (Math.abs(lat) < 3.2 + car.speed * 0.07 && t < 2.6 && t < bt) { bt = t; best = { car, lat, vx, vz, t }; }
     }
     return best;
   }
@@ -81,10 +83,16 @@ export class Peds {
     if (ch.naughty && this.troublemaker(ch, dt)) return;
     // threats
     const th = this.threat(ch);
-    if (th) { ch.panic = 2.2; B.flee = [-(th.vz) * Math.sign(th.lat || 1), (th.vx) * Math.sign(th.lat || 1)]; }
+    if (th) { // get OUT of its path: sideways, away from the side it's on (this used to point the wrong way, into the car)
+      let sg = Math.sign(th.lat) || 1;
+      if (Math.abs(th.lat) < 1.2) { // dead ahead: pick the side with a sidewalk under it
+        const a = W.onSlab(ch.pos.x + th.vz * 3, ch.pos.z - th.vx * 3), b = W.onSlab(ch.pos.x - th.vz * 3, ch.pos.z + th.vx * 3); if (b && !a) sg = -1; else if (a && !b) sg = 1;
+      }
+      ch.panic = 2.2; B.flee = [th.vz * sg + th.vx * 0.25, -th.vx * sg + th.vz * 0.25]; B.dive = th.t < 0.9;
+    }
     let wish = _w.set(0, 0, 0); let sp = B.speed;
     if (ch.panic > 0) {
-      ch.panic -= dt; sp = 5.2;
+      ch.panic -= dt; sp = B.dive ? 6.4 : 5.2; if (ch.panic < 1.4) B.dive = false;
       if (B.flee) wish.set(B.flee[0], 0, B.flee[1]);
       else { const [tx, tz] = this.corner(B.ring, (B.target | 0) % B.ring.pts.length); wish.set(tx - ch.pos.x, 0, tz - ch.pos.z); }
       if (ch.panic <= 0) { B.mode = 'return'; B.flee = null; }

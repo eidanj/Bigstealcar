@@ -15,9 +15,9 @@ export class CameraRig {
     let [mx, my] = input ? input.look() : [0, 0]; const scoped = !!(g.weapons && g.weapons.scoped) && this.mode !== 'car'; const sens = 0.0022 * settings.sens * (scoped ? 0.18 : 1); if (settings.invertY) my = -my;
     const desired = new V3(), look = new V3(); let fov = settings.fov;
     if (this.mode === 'menu') {
-      // slow crane shot on the sunlit (west) side of the skyline at golden hour
-      const a = Math.PI + Math.sin(this.t * 0.045) * 0.6; const r = 300 + Math.sin(this.t * 0.03) * 40;
-      desired.set(Math.cos(a) * r, 70 + Math.sin(this.t * 0.06) * 25, Math.sin(a) * r * 0.9); look.set(Math.sin(this.t * 0.02) * 40, 75, Math.cos(this.t * 0.025) * 30);
+      // slow crane shot on the sunlit (west) side of the Downtown skyline at golden hour
+      const C = [190, -210]; const a = Math.PI + Math.sin(this.t * 0.045) * 0.55; const r = 470 + Math.sin(this.t * 0.03) * 50;
+      desired.set(C[0] + Math.cos(a) * r, 95 + Math.sin(this.t * 0.06) * 30, C[1] + Math.sin(a) * r * 0.9); look.set(C[0] + Math.sin(this.t * 0.02) * 40, 120, C[1] + Math.cos(this.t * 0.025) * 30);
       fov = 50;
     } else if (this.mode === 'car' && g.playerCar) {
       const car = g.playerCar; const sp = car.speed;

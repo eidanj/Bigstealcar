@@ -2,18 +2,22 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CITY, SPECIAL_BLOCKS, DISTRICTS, CAR_TYPES } from './config.js';
+import { CITY, CITY_MAP, HOODS, LANDMARKS, DISTRICTS, CAR_TYPES } from './config.js';
+import { LostAngels } from './lostangels.js';
 import { rng, clamp } from './util.js';
 import * as TX from './textures.js';
 
-const { NB, P, RW, SW, CURB, HALF, SLAB, LOT, LIMIT, LANES } = CITY;
+const { NB, P, RW, SW, CURB, HALF, SLAB, LOT, LIMIT, LANES, G0 } = CITY;
+export const ROOM_X = 8000; // far-off interiors (rooms you walk into through a door) live east of here
+const SEA_FLOOR = -12;
+const SHOPPY = new Set(['midtown', 'downtown', 'beach', 'beach2', 'studio', 'arts', 'suburb']); // classes with shops along the ground floor
 const STOP = 14;            // stop line distance from a node centre
 const CELL = 16;            // collision grid cell size
 // Diagonal avenues cut corner-to-corner through a run of blocks, splitting each into two wedges.
 const DW = 16, DH = DW / 2, HH = DH * Math.SQRT2; // avenue width, half width, half width measured in (dx ± dz)
 export const DIAGS = [
-  { name: 'Grand Diagonal', from: [0, 4], dir: [1, 1], n: 5 },  // Sunset Heights -> Port Bellmont
-  { name: 'Spire Avenue', from: [9, 1], dir: [-1, 1], n: 4 },   // Rustwater -> Central Spire
+  { name: 'Wilshyre Boulevard', from: [3, 2], dir: [1, 1], n: 6 },  // Westwould -> Downtown
+  { name: 'Sunset Strip', from: [14, 3], dir: [-1, 1], n: 4 },      // Echo Valley -> Downtown
 ];
 
 // ---------- convex polygon helpers (XZ, positive orientation = counter-clockwise with x right, z up) ----------
@@ -144,6 +148,17 @@ class GB {
     g.setIndex(this.i); g.computeBoundingSphere(); return g;
   }
   get empty() { return this.p.length === 0; }
+  // split into square tiles (by triangle centre) so the camera and the shadow map can skip what they can't see
+  buildTiles(T = 704) {
+    if (this.p.length / 3 < 4000) return [this.build()];
+    const P = this.p, N = this.n, U = this.u, C = this.c, I = this.i; const tiles = new Map();
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2]; const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
+      const key = Math.floor(cx / T) * 1000 + Math.floor(cz / T); let tl = tiles.get(key); if (!tl) tiles.set(key, tl = { map: new Map(), p: [], n: [], u: [], c: [], i: [] });
+      for (const v of [a, b, c]) { let ni = tl.map.get(v); if (ni === undefined) { ni = tl.p.length / 3; tl.map.set(v, ni); tl.p.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); tl.n.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); tl.u.push(U[v * 2], U[v * 2 + 1]); tl.c.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]); } tl.i.push(ni); }
+    }
+    return [...tiles.values()].map((tl) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tl.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(tl.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tl.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(tl.c, 3)); g.setIndex(tl.i); g.computeBoundingSphere(); g.computeBoundingBox(); return g; });
+  }
   tri(a, b, c, n, ua, ub, uc, col = [1, 1, 1]) {
     const o = this.p.length / 3; this.p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) { this.n.push(...n); this.c.push(...col); }
     this.u.push(...ua, ...ub, ...uc); this.i.push(o, o + 1, o + 2);
@@ -185,32 +200,79 @@ export class World {
     this.parkingSlots = []; this.lights = []; this.specials = {}; this.rings = [];
     this.facadeMats = []; this.emissiveMats = []; this.nightMats = [];
     this.night = 0; this.time = 0;
+    this.doors = []; this.rooms = []; this.mapRects = { road: [], prom: [] };
+    // land mask: 1 = land block, and which neighbourhood letter each cell is
+    this.land = new Uint8Array(NB * NB); this.hood = [];
+    for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) { const ch = CITY_MAP[j][i]; this.land[j * NB + i] = ch !== '.' ? 1 : 0; this.hood[j * NB + i] = ch; }
+    this.blockGrid = new Array(NB * NB).fill(null);
   }
+  isLand(i, j) { return i >= 0 && j >= 0 && i < NB && j < NB && this.land[j * NB + i] === 1; }
 
   // ======================= public queries =======================
   district(x, z) {
-    const i = clamp(Math.floor((x + HALF) / P), 0, NB - 1), j = clamp(Math.floor((z + HALF) / P), 0, NB - 1);
-    const b = this.blocks[j * NB + i]; return b ? b.districtName : DISTRICTS.midtown.name;
+    const i = Math.floor((x + HALF) / P), j = Math.floor((z + HALF) / P);
+    if (this.isLand(i, j)) { const b = this.blockGrid[j * NB + i]; return b ? b.districtName : HOODS[this.hood[j * NB + i]].name; }
+    if (x > ROOM_X) { const r = this.roomAt(x, z); return r ? r.name : 'Indoors'; }
+    if (this.inPier(x, z)) return DISTRICTS.pier.name;
+    if (x < -HALF && z > CITY.BEACH_Z0 - 40 && z < CITY.BEACH_Z1 + 40) return z > 2 * P - HALF + 6 * P ? 'Santa Monique Beach' : 'Venus Beach';
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (this.isLand(i + di, j + dj)) { const b = this.blockGrid[(j + dj) * NB + i + di]; if (b) return b.districtName; }
+    return 'Lost Angels Bay';
   }
   blockAt(x, z) {
-    const i = Math.floor((x + HALF) / P), j = Math.floor((z + HALF) / P); if (i < 0 || j < 0 || i >= NB || j >= NB) return null;
-    const b = this.blocks[j * NB + i]; return (Math.abs(x - b.cx) <= SLAB && Math.abs(z - b.cz) <= SLAB) ? b : null;
+    const i = Math.floor((x + HALF) / P), j = Math.floor((z + HALF) / P); if (!this.isLand(i, j)) return null;
+    const b = this.blockGrid[j * NB + i]; return b && (Math.abs(x - b.cx) <= SLAB && Math.abs(z - b.cz) <= SLAB) ? b : null;
+  }
+  // Chebyshev distance from (x, z) to the nearest land cell (only the 3x3 around cell i,j can be within the promenade)
+  landDist(x, z, i, j) {
+    let best = 1e9;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj; if (!this.isLand(a, b)) continue;
+      const x0 = a * P - HALF, z0 = b * P - HALF; const dx = Math.max(x0 - x, 0, x - x0 - P), dz = Math.max(z0 - z, 0, z - z0 - P);
+      const d = Math.max(dx, dz); if (d < best) best = d;
+    }
+    return best;
+  }
+  inBeach(x, z) { return x < -HALF - RW / 2 && z > CITY.BEACH_Z0 && z < CITY.BEACH_Z1; }
+  inPier(x, z) { return Math.abs(z - CITY.PIER_Z) < 7.5 && x < -HALF - RW / 2 - 4 && x > -HALF - RW / 2 - 175; }
+  // how far west of the boardwalk's outer edge the water starts, along the beach
+  waterline(z) {
+    const t = Math.min(1, Math.max(0, (z - CITY.BEACH_Z0) / 100)) * Math.min(1, Math.max(0, (CITY.BEACH_Z1 - z) / 100)); const s = t * t * (3 - 2 * t);
+    const W = 92 + 14 * Math.sin(z * 0.011 + 0.7) + 7 * Math.sin(z * 0.031 + 2.1); return 4 + (W - 4) * s;
+  }
+  // sand height d metres west of the boardwalk: dry sand down to the waterline, then a shelf, then the deep
+  sandH(d, z) {
+    const wl = this.waterline(z);
+    if (d <= wl) return 0.1 - 1.1 * (d / wl);
+    const u = d - wl; return Math.max(SEA_FLOOR, -1.0 - u * 0.06 - Math.max(0, u - 30) * 0.3);
+  }
+  // ground under (x, z) ignoring ramps: roads 0, sidewalks/promenade CURB, sand slopes, sea floor deep
+  baseH(x, z) {
+    if (x > ROOM_X) return CURB; // indoors
+    const i = Math.floor((x + HALF) / P), j = Math.floor((z + HALF) / P);
+    if (this.isLand(i, j)) {
+      const cx = (i + 0.5) * P - HALF, cz = (j + 0.5) * P - HALF;
+      if (Math.abs(x - cx) <= SLAB && Math.abs(z - cz) <= SLAB) {
+        const b = this.blockGrid[j * NB + i];
+        if (b && b.diag && Math.abs(b.diag > 0 ? (x - cx) - (z - cz) : (x - cx) + (z - cz)) < HH) return 0; // the avenue
+        return CURB;
+      }
+      return 0;
+    }
+    const d = this.landDist(x, z, i, j);
+    if (d <= RW / 2) return 0; // the road round the edge of the land
+    if (this.inBeach(x, z)) {
+      if (this.inPier(x, z)) return CURB;
+      const db = -HALF - RW / 2 - x; if (db < 8) return CURB; // boardwalk
+      return this.sandH(db - 8, z);
+    }
+    if (d <= RW / 2 + CITY.EDGE) return CURB; // promenade / quay
+    return SEA_FLOOR;
   }
   // ground height (+ optional normal) — roads 0, slabs/promenade CURB, ramps on top
   ground(x, z, out) {
-    let h = 0, nx = 0, ny = 1, nz = 0;
-    const ax = Math.abs(x), az = Math.abs(z);
-    if (ax > LIMIT + 0.5 || az > LIMIT + 0.5) h = -1.4; // water (sea floor below the wall)
-    else if (ax > HALF + RW / 2 || az > HALF + RW / 2) h = CURB;
-    else {
-      const i = Math.floor((x + HALF) / P), j = Math.floor((z + HALF) / P);
-      if (i >= 0 && j >= 0 && i < NB && j < NB) {
-        const cx = (i + 0.5) * P - HALF, cz = (j + 0.5) * P - HALF;
-        if (Math.abs(x - cx) <= SLAB && Math.abs(z - cz) <= SLAB) {
-          h = CURB; const b = this.blocks[j * NB + i];
-          if (b && b.diag && Math.abs(b.diag > 0 ? (x - cx) - (z - cz) : (x - cx) + (z - cz)) < HH) h = 0; // the avenue
-        }
-      }
+    let h = this.baseH(x, z), nx = 0, ny = 1, nz = 0;
+    if (h < CURB && h > -2 && this.inBeach(x, z) && !this.inPier(x, z) && -HALF - RW / 2 - x >= 8) { // sloping sand: tilt the normal
+      const e = 0.6, hx = this.baseH(x + e, z), hz = this.baseH(x, z + e); const ax = (h - hx) / e, az = (h - hz) / e; const l = Math.hypot(ax, 1, az); nx = ax / l; ny = 1 / l; nz = az / l;
     }
     for (let k = 0; k < this.ramps.length; k++) {
       const r = this.ramps[k]; const dx = x - r.x, dz = z - r.z;
@@ -250,8 +312,8 @@ export class World {
   // collect colliders overlapping an XZ rectangle
   query(x0, z0, x1, z1, out) {
     out.length = 0; const s = ++this.stamp;
-    const i0 = Math.floor((x0 + LIMIT + 40) / CELL), i1 = Math.floor((x1 + LIMIT + 40) / CELL);
-    const j0 = Math.floor((z0 + LIMIT + 40) / CELL), j1 = Math.floor((z1 + LIMIT + 40) / CELL);
+    const i0 = Math.floor((x0 + G0) / CELL), i1 = Math.floor((x1 + G0) / CELL);
+    const j0 = Math.floor((z0 + G0) / CELL), j1 = Math.floor((z1 + G0) / CELL);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const cell = this.grid.get(j * 1000 + i); if (!cell) continue;
       for (const c of cell) if (c.stamp !== s && !c.dead) { c.stamp = s; out.push(c); }
@@ -310,8 +372,8 @@ export class World {
   addCollider(c) {
     c.stamp = 0; c.dead = false; this.colliders.push(c);
     const bx = c.k !== 1; const x0 = bx ? c.x0 : c.x - c.r, x1 = bx ? c.x1 : c.x + c.r, z0 = bx ? c.z0 : c.z - c.r, z1 = bx ? c.z1 : c.z + c.r;
-    const i0 = Math.floor((x0 + LIMIT + 40) / CELL), i1 = Math.floor((x1 + LIMIT + 40) / CELL);
-    const j0 = Math.floor((z0 + LIMIT + 40) / CELL), j1 = Math.floor((z1 + LIMIT + 40) / CELL);
+    const i0 = Math.floor((x0 + G0) / CELL), i1 = Math.floor((x1 + G0) / CELL);
+    const j0 = Math.floor((z0 + G0) / CELL), j1 = Math.floor((z1 + G0) / CELL);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const key = j * 1000 + i; let a = this.grid.get(key); if (!a) this.grid.set(key, a = []); a.push(c); }
     return c;
   }
@@ -337,7 +399,7 @@ export class World {
     }
     return false;
   }
-  onSlab(x, z) { return this.ground(x, z) > 0.05 && Math.abs(x) < LIMIT - 1 && Math.abs(z) < LIMIT - 1; }
+  onSlab(x, z) { return x < ROOM_X && this.baseH(x, z) === CURB; } // a hard raised surface: sidewalk, promenade, boardwalk
 
   // ======================= road graph =======================
   nodePos(k, l) { return [k * P - HALF, l * P - HALF]; }
@@ -346,9 +408,34 @@ export class World {
   isDiagEdge(a, b) { return a[0] !== b[0] && a[1] !== b[1]; }
   // stop-line distance from a node: junctions where an avenue comes in are bigger
   stopDist(k, l, diag = false) { return this.isDiagNode(k, l) ? (diag ? 23 : 20) : STOP; }
-  nearestNode(x, z) { const k = clamp(Math.round((x + HALF) / P), 0, NB), l = clamp(Math.round((z + HALF) / P), 0, NB); return [k, l]; }
+  // a node exists where any of its four cells is land; a grid edge exists where either cell beside it is land
+  nodeOK(k, l) { return this.isLand(k - 1, l - 1) || this.isLand(k, l - 1) || this.isLand(k - 1, l) || this.isLand(k, l); }
+  edgeOK(ak, al, bk, bl) {
+    if (ak !== bk && al !== bl) return !!(this.diagAdj && (this.diagAdj.get(ak + ',' + al) || []).some((n) => n[0] === bk && n[1] === bl));
+    if (al === bl) { const k = Math.min(ak, bk); return this.isLand(k, al - 1) || this.isLand(k, al); }
+    const l = Math.min(al, bl); return this.isLand(ak - 1, l) || this.isLand(ak, l);
+  }
+  nearestNode(x, z) {
+    const k0 = clamp(Math.round((x + HALF) / P), 0, NB), l0 = clamp(Math.round((z + HALF) / P), 0, NB); if (this.nodeOK(k0, l0)) return [k0, l0];
+    let best = null, bd = 1e9;
+    for (let r = 1; r <= 4 && !best; r++) for (let l = l0 - r; l <= l0 + r; l++) for (let k = k0 - r; k <= k0 + r; k++) {
+      if (k < 0 || l < 0 || k > NB || l > NB || !this.nodeOK(k, l)) continue; const [nx, nz] = this.nodePos(k, l); const d = Math.hypot(nx - x, nz - z); if (d < bd) { bd = d; best = [k, l]; }
+    }
+    return best || [8, 8];
+  }
+  // nearest point on a street (the middle of the nearest road that really exists)
+  roadSnap(x, z) {
+    const k = Math.round((x + HALF) / P), l = Math.round((z + HALF) / P); const gx = k * P - HALF, gz = l * P - HALF;
+    const ka = Math.floor((x + HALF) / P), la = Math.floor((z + HALF) / P);
+    const cand = [];
+    if (this.edgeOK(k, la, k, la + 1)) cand.push([gx, clamp(z, la * P - HALF, (la + 1) * P - HALF)]);
+    if (this.edgeOK(ka, l, ka + 1, l)) cand.push([clamp(x, ka * P - HALF, (ka + 1) * P - HALF), gz]);
+    if (!cand.length) { const n = this.nearestNode(x, z); return this.nodePos(...n); }
+    cand.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z)); return cand[0];
+  }
   neighbors(k, l) {
-    const out = []; if (k > 0) out.push([k - 1, l]); if (k < NB) out.push([k + 1, l]); if (l > 0) out.push([k, l - 1]); if (l < NB) out.push([k, l + 1]);
+    const out = []; if (k > 0 && this.edgeOK(k, l, k - 1, l)) out.push([k - 1, l]); if (k < NB && this.edgeOK(k, l, k + 1, l)) out.push([k + 1, l]);
+    if (l > 0 && this.edgeOK(k, l, k, l - 1)) out.push([k, l - 1]); if (l < NB && this.edgeOK(k, l, k, l + 1)) out.push([k, l + 1]);
     const d = this.diagAdj && this.diagAdj.get(k + ',' + l); if (d) for (const n of d) out.push(n);
     return out;
   }
@@ -365,7 +452,7 @@ export class World {
     return t >= 11.5 && t < 19.5 ? 'g' : t >= 19.5 && t < 22 ? 'y' : 'r';
   }
   axisOf(a, b) { return a[1] === b[1] ? 'x' : a[0] === b[0] ? 'z' : 'd'; }
-  hasLight(k, l) { const edge = (k === 0 || k === NB) + (l === 0 || l === NB); return edge < 2; }
+  hasLight(k, l) { const key = l * (NB + 1) + k; const c = this._lit || (this._lit = new Map()); let v = c.get(key); if (v === undefined) { v = this.nodeOK(k, l) && this.neighbors(k, l).length >= 3; c.set(key, v); } return v; } // junctions only (not corners of the coast road)
   // lane polyline from node a to node b in lane li
   lanePath(ak, al, bk, bl, li) {
     const [ax, az] = this.nodePos(ak, al), [bx, bz] = this.nodePos(bk, bl);
@@ -407,8 +494,9 @@ export class World {
     this.buildGround();
     await step(0.15, 'Painting the streets');
     this.buildMarkings();
-    await step(0.25, 'Zoning the districts');
+    await step(0.25, 'Zoning the neighbourhoods');
     this.layoutBlocks(R);
+    this.buildCoastGround();
     await step(0.35, 'Raising the skyline');
     this.buildBlocks(R);
     await step(0.6, 'Wiring the traffic lights');
@@ -416,7 +504,8 @@ export class World {
     this.buildStreetFurniture(R);
     this.buildAvenueFurniture(R);
     await step(0.72, 'Planting trees');
-    this.buildEdge(R);
+    this.buildCoast(R);
+    this.buildRooms(R);
     this.finishMeshes();
     await step(0.8, 'Building ramps');
     this.props.finish();
@@ -433,29 +522,25 @@ export class World {
     const gr = TX.grass(); this.mat.grass = new THREE.MeshStandardMaterial({ map: gr.map, normalMap: gr.normalMap, roughness: 0.95 });
     this.mat.roof = new THREE.MeshStandardMaterial({ map: TX.gravel(), roughness: 0.95, vertexColors: true });
     this.mat.props = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.2 });
+    this.mat.planks = new THREE.MeshStandardMaterial({ map: TX.planks(), roughness: 0.8 });
+    { const sw = TX.concrete(1, 120); this.mat.seawall = new THREE.MeshStandardMaterial({ map: sw.map, vertexColors: true, roughness: 0.95 }); }
     this.mat.metal = new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.45, metalness: 0.8 });
     this.mat.line = new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.mat.yline = new THREE.MeshStandardMaterial({ color: 0xc89a18, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.mat.chevron = new THREE.MeshStandardMaterial({ map: TX.chevrons(), roughness: 0.6 });
     this.mat.sand = new THREE.MeshStandardMaterial({ map: TX.sand(), roughness: 1 });
-    this.styles = ['glass', 'teal', 'office', 'brick', 'dark', 'stucco', 'warehouse'];
+    this.styles = ['glass', 'teal', 'office', 'brick', 'dark', 'stucco', 'warehouse', 'house'];
     this.facade = {};
     for (const s of this.styles) {
       const f = TX.facade(s, this.styles.indexOf(s) + 1);
       const m = surfaceShader(new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: f.rm, metalnessMap: f.rm, normalMap: f.normalMap, normalScale: new THREE.Vector2(1, -1), roughness: 1, metalness: 1, vertexColors: true }), 'facade', nt);
       this.facade[s] = { mat: m, tw: f.tileW, th: f.tileH, gb: new GB() }; this.facadeMats.push(m);
     }
-    this.shops = [];
-    for (let i = 0; i < 6; i++) { const f = TX.shopfront(i * 2 + 1); const m = surfaceShader(new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: f.rm, metalnessMap: f.rm, normalMap: f.normalMap, normalScale: new THREE.Vector2(0.8, -0.8), roughness: 1, metalness: 1 }), 'facade', nt); this.shops.push({ mat: m, gb: new GB() }); this.facadeMats.push(m); }
+    this.shops = []; this.ensureShops();
     this.gb = { side: new GB(), top: new GB(), grass: new GB(), curb: new GB(), roof: new GB(), props: new GB(), metal: new GB(), asphalt: new GB(), chevron: new GB(), sand: new GB() };
   }
 
-  buildGround() {
-    const S = (LIMIT + 2) * 2;
-    const g = new THREE.PlaneGeometry(S, S); g.rotateX(-Math.PI / 2);
-    for (const t of [this.asphaltTex.map, this.asphaltTex.normalMap, this.asphaltTex.roughnessMap]) t.repeat.set(S / 12, S / 12);
-    const m = new THREE.Mesh(g, this.mat.asphalt); m.receiveShadow = true; this.root.add(m);
-  }
+  buildGround() { /* the road surface is built from the land mask (buildCoastGround), there is no plane under the sea */ }
 
   buildMarkings() {
     const quads = [], yq = [];
@@ -463,6 +548,7 @@ export class World {
     // segments along X (constant z) and along Z (constant x)
     for (let l = 0; l <= NB; l++) for (let k = 0; k < NB; k++) {
       for (const axis of ['x', 'z']) {
+        if (axis === 'x' ? !this.edgeOK(k, l, k + 1, l) : !this.edgeOK(l, k, l, k + 1)) continue;
         const [ax, az] = axis === 'x' ? this.nodePos(k, l) : this.nodePos(l, k);
         const dx = axis === 'x' ? 1 : 0, dz = axis === 'x' ? 0 : 1, yaw = axis === 'x' ? Math.PI / 2 : 0;
         const [kA, lA] = axis === 'x' ? [k, l] : [l, k], [kB, lB] = axis === 'x' ? [k + 1, l] : [l, k + 1];
@@ -472,8 +558,8 @@ export class World {
         for (const off of [-0.16, 0.16]) { const [x, z] = at(mid, off); add(yq, x, z, yaw, 0.12, len); }
         for (const off of [-7.4, 7.4]) { const [x, z] = at(mid, off); add(quads, x, z, yaw, 0.16, len); }
         for (const off of [-3.8, 3.8]) for (let s = s0 + 2; s < s1 - 3; s += 9) { const [x, z] = at(s + 1.5, off); add(quads, x, z, yaw, 0.13, 3); }
-        // parking bay ticks
-        for (const off of [-8.7, 8.7]) for (let s = 20.75; s < P - 20; s += 6.5) { const [x, z] = at(s, off); add(quads, x, z, yaw + Math.PI / 2, 0.1, 2.4); }
+        // parking bay ticks (not on the sea side of a coast road)
+        for (const off of [-8.7, 8.7]) { const [tx, tz] = at(P / 2, off * 1.9); if (!this.blockAt(tx, tz)) continue; for (let s = 20.75; s < P - 20; s += 6.5) { const [x, z] = at(s, off); add(quads, x, z, yaw + Math.PI / 2, 0.1, 2.4); } }
         // stop lines (inbound side) + crosswalks at both ends
         for (const [s, sideSign] of [[stA, -1], [P - stB, 1]]) {
           const [x, z] = at(s, sideSign * 3.8); add(quads, x, z, yaw + Math.PI / 2, 0.45, 7.2);
@@ -498,6 +584,7 @@ export class World {
     // polished wheel paths + oil drips down the middle of every lane (one decal per lane per block)
     const wear = [];
     for (let l = 0; l <= NB; l++) for (let k = 0; k < NB; k++) for (const axis of ['x', 'z']) {
+      if (axis === 'x' ? !this.edgeOK(k, l, k + 1, l) : !this.edgeOK(l, k, l, k + 1)) continue;
       const [ax, az] = axis === 'x' ? this.nodePos(k, l) : this.nodePos(l, k); const dx = axis === 'x' ? 1 : 0, dz = 1 - dx, yaw = axis === 'x' ? Math.PI / 2 : 0;
       const [kA, lA] = axis === 'x' ? [k, l] : [l, k], [kB, lB] = axis === 'x' ? [k + 1, l] : [l, k + 1];
       const s0 = this.stopDist(kA, lA) - 1, s1 = P - this.stopDist(kB, lB) + 1, mid = (s0 + s1) / 2;
@@ -544,30 +631,32 @@ export class World {
     }
   }
   layoutBlocks(R) {
+    const LM = LANDMARKS, key = (c) => c[0] + ',' + c[1];
+    const kinds = new Map();
+    for (const c in LM.parks) kinds.set(c, 'park');
+    kinds.set(key(LM.stunt), 'stunt'); kinds.set(key(LM.plaza), 'plaza'); for (const c of LM.parking) kinds.set(key(c), 'parking');
     for (let j = 0; j < NB; j++) for (let i = 0; i < NB; i++) {
+      if (!this.isLand(i, j)) continue;
       const cx = (i + 0.5) * P - HALF, cz = (j + 0.5) * P - HALF;
-      let district = 'midtown';
-      if (i >= 3 && i <= 5 && j >= 3 && j <= 5) district = 'downtown';
-      else if (j >= 7) district = 'harbor';
-      else if (i >= 7) district = 'industrial';
-      else if (i <= 1) district = 'heights';
-      let kind = SPECIAL_BLOCKS[`${i},${j}`] || 'buildings';
-      const b = { i, j, cx, cz, district, kind, districtName: DISTRICTS[kind === 'park' ? 'park' : kind === 'stunt' ? 'stunt' : district].name, alley: null, items: [] };
-      if (kind === 'buildings' && district !== 'downtown' && R.chance(0.5)) b.alley = R.chance(0.5) ? 'x' : 'z';
+      const H = HOODS[this.hood[j * NB + i]]; const district = H.cls;
+      const kind = kinds.get(i + ',' + j) || 'buildings';
+      const name = kind === 'park' ? LM.parks[i + ',' + j] : kind === 'stunt' ? DISTRICTS.stunt.name : H.name;
+      const b = { i, j, cx, cz, district, hood: this.hood[j * NB + i], kind, districtName: name, alley: null, items: [] };
+      if (kind === 'buildings' && ['midtown', 'arts', 'harbor', 'beach2', 'studio'].includes(district) && R.chance(0.5)) b.alley = R.chance(0.5) ? 'x' : 'z';
       b.diag = this.diagBlocks.get(i + ',' + j) || 0; if (b.diag) b.alley = null;
       const sq = [[cx - SLAB, cz - SLAB], [cx + SLAB, cz - SLAB], [cx + SLAB, cz + SLAB], [cx - SLAB, cz + SLAB]];
       if (!b.diag) b.pieces = [sq];
       else if (b.diag > 0) b.pieces = [[[cx + HH - SLAB, cz - SLAB], [cx + SLAB, cz - SLAB], [cx + SLAB, cz + SLAB - HH]], [[cx - SLAB, cz + HH - SLAB], [cx + SLAB - HH, cz + SLAB], [cx - SLAB, cz + SLAB]]].map(orient);
       else b.pieces = [[[cx + SLAB, cz + HH - SLAB], [cx + SLAB, cz + SLAB], [cx + HH - SLAB, cz + SLAB]], [[cx - SLAB, cz - SLAB], [cx + SLAB - HH, cz - SLAB], [cx - SLAB, cz + SLAB - HH]]].map(orient);
       b.rings = b.pieces.map((pc) => ({ pts: inset(pc, 2.6), block: b, links: [] })); this.rings.push(...b.rings);
-      this.blocks.push(b);
+      this.blocks.push(b); this.blockGrid[j * NB + i] = b;
     }
     // landmarks
-    const at = (i, j) => this.blocks[j * NB + i];
-    at(1, 3).special = 'spray'; at(6, 6).special = 'spray'; at(5, 2).special = 'police'; at(3, 6).special = 'hospital';
-    at(1, 3).alley = null; at(6, 6).alley = null; at(5, 2).alley = null; at(3, 6).alley = null;
-    at(4, 4).special = 'tower';
-    at(3, 1).special = 'store'; at(3, 1).alley = null; at(2, 1).special = 'dealer'; at(2, 1).alley = null; at(7, 5).special = 'store'; at(7, 5).alley = null;
+    const at = (c) => this.blockGrid[c[1] * NB + c[0]];
+    const mark = (c, sp) => { const b = at(c); if (!b) { console.warn('landmark on water', c, sp); return; } b.special = sp; b.alley = null; };
+    for (const c of LM.spray) mark(c, 'spray'); for (const c of LM.store) mark(c, 'store'); for (const c of LM.market) mark(c, 'market');
+    mark(LM.police, 'police'); mark(LM.hospital, 'hospital'); mark(LM.dealer, 'dealer'); mark(LM.tower, 'tower');
+    at(LM.megaPark).mega = true; at(LM.rampPark).ramp = true; { const t = at(LM.tower); this.towerPos = [t.cx, t.cz]; }
     this.linkRings();
   }
 
@@ -578,7 +667,7 @@ export class World {
       const { cx, cz } = b; const x0 = cx - SLAB, x1 = cx + SLAB, z0 = cz - SLAB, z1 = cz + SLAB;
       // curb sides
       if (!b.diag) G.curb.sides(x0, x1, 0, CURB, z0, z1, 3, 3, [1, 1, 1]);
-      const sidewalkCol = b.district === 'downtown' ? [0.95, 0.95, 0.97] : b.district === 'industrial' || b.district === 'harbor' ? [0.82, 0.8, 0.78] : [0.9, 0.88, 0.85];
+      const sidewalkCol = b.district === 'downtown' ? [0.95, 0.95, 0.97] : b.district === 'harbor' || b.district === 'arts' ? [0.82, 0.8, 0.78] : b.district === 'beach' || b.district === 'beach2' ? [0.95, 0.9, 0.82] : [0.9, 0.88, 0.85];
       if (b.kind === 'park') {
         // sidewalk ring + grass lot + crossing paths
         const L = LOT;
@@ -625,12 +714,13 @@ export class World {
     if (b.special === 'hospital') rects = this.placeCivic(b, rects, 'hospital');
     if (b.special === 'store') rects = this.placeStore(b);
     if (b.special === 'dealer') rects = this.placeDealer(b);
+    if (b.special === 'market') rects = this.placeMarket(b, rects);
     for (const r of rects) this.subdivide(b, r, R, 0);
   }
 
   subdivide(b, r, R, depth) {
     const [x0, z0, x1, z1] = r; const w = x1 - x0, d = z1 - z0;
-    const maxP = { downtown: 34, midtown: 26, heights: 20, industrial: 40, harbor: 34 }[b.district];
+    const maxP = { downtown: 34, midtown: 26, beach: 19, beach2: 24, hills: 31, studio: 34, residential: 18, suburb: 19, arts: 30, harbor: 36 }[b.district] || 26;
     if ((w > maxP || d > maxP) && depth < 4) {
       const alongX = w >= d; const t = R.range(0.38, 0.62);
       if (alongX) { const m = x0 + w * t; this.subdivide(b, [x0, z0, m, z1], R, depth + 1); this.subdivide(b, [m, z0, x1, z1], R, depth + 1); }
@@ -642,26 +732,36 @@ export class World {
   }
 
   pickBuilding(b, R) {
-    const D = b.district; const dist = Math.hypot(b.cx, b.cz);
+    const D = b.district; const tw = this.towerPos || [0, 0]; const dist = Math.hypot(b.cx - tw[0], b.cz - tw[1]);
     let h, style;
-    if (D === 'downtown') { h = R.range(55, 120) + Math.max(0, 160 - dist * 0.9) * R.range(0.3, 0.9); style = R.pick(['glass', 'glass', 'teal', 'dark', 'office']); }
-    else if (D === 'midtown') { h = R.range(14, 48); style = R.pick(['office', 'stucco', 'brick', 'dark', 'office', 'glass']); }
-    else if (D === 'heights') { h = R.range(9, 26); style = R.pick(['brick', 'brick', 'stucco']); }
-    else { h = R.range(7, 15); style = R.pick(['warehouse', 'warehouse', 'brick']); }
-    let tower = false; if (b.special === 'tower' && !b.towerDone) { h = 245; b.towerDone = true; tower = true; }
-    const tintBase = style === 'stucco' ? R.pick([0xf4e1c6, 0xe8d0d0, 0xd6e4e8, 0xf0ecd8, 0xdde5cf, 0xf3d6b8]) : style === 'warehouse' ? R.pick([0xb8c0c8, 0xc9a68b, 0x9fb3a6, 0xd0d0d0]) : 0xffffff;
+    if (D === 'downtown') { h = R.range(60, 130) + Math.max(0, 300 - dist * 0.85) * R.range(0.25, 0.85); style = R.pick(['glass', 'glass', 'teal', 'dark', 'office']); }
+    else if (D === 'midtown') { h = R.range(14, 56); style = R.pick(['office', 'stucco', 'brick', 'dark', 'office', 'glass']); }
+    else if (D === 'beach') { h = R.range(6, 13); style = R.pick(['stucco', 'stucco', 'stucco', 'brick']); }
+    else if (D === 'beach2') { h = R.range(9, 32); style = R.pick(['stucco', 'stucco', 'office', 'glass']); }
+    else if (D === 'studio') { h = R.range(10, 34); style = R.pick(['stucco', 'office', 'dark', 'brick']); }
+    else if (D === 'arts') { h = R.range(10, 30); style = R.pick(['brick', 'brick', 'brick', 'warehouse', 'dark']); }
+    else if (D === 'hills' || D === 'residential' || D === 'suburb') { h = R.range(7, 14); style = R.pick(['stucco', 'brick']); }
+    else { h = R.range(7, 16); style = R.pick(['warehouse', 'warehouse', 'brick']); }
+    let tower = false; if (b.special === 'tower' && !b.towerDone) { h = 420; b.towerDone = true; tower = true; }
+    const pastel = D === 'beach' || D === 'beach2' ? [0xf6c9c9, 0xc9ecf2, 0xf8e3a8, 0xcdeec4, 0xe2d0f3, 0xfdd6b0, 0xffffff] : [0xf4e1c6, 0xe8d0d0, 0xd6e4e8, 0xf0ecd8, 0xdde5cf, 0xf3d6b8];
+    const tintBase = style === 'stucco' ? R.pick(pastel) : style === 'warehouse' ? R.pick([0xb8c0c8, 0xc9a68b, 0x9fb3a6, 0xd0d0d0]) : 0xffffff;
     return { h, style, tint: hexCol(tintBase, R.range(0.86, 1.04)), tower };
   }
   makeBuilding(b, x0, z0, x1, z1, R) {
-    const D = b.district; const gap = D === 'downtown' ? 0.6 : R.range(0.4, 1.6);
+    const D = b.district;
+    if (D === 'residential' || (D === 'suburb' && R.chance(0.78))) return this.house(b, x0, z0, x1, z1, R);
+    if (D === 'hills') return this.mansion(b, x0, z0, x1, z1, R);
+    if (D === 'beach' && R.chance(0.3)) return this.house(b, x0, z0, x1, z1, R);
+    if (D === 'studio' && x1 - x0 > 22 && z1 - z0 > 16 && R.chance(0.55)) return this.soundStage(b, x0 + 1, z0 + 1, x1 - 1, z1 - 1, R);
+    const gap = D === 'downtown' ? 0.6 : R.range(0.4, 1.6);
     x0 += gap; z0 += gap; x1 -= gap; z1 -= gap;
     const { h, style, tint, tower } = this.pickBuilding(b, R);
     const w = x1 - x0, d = z1 - z0, v = R(), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     // footprint variety: not every lot gets a plain box
     if (tower) return this.polyBuilding(b, octagon(x0, z0, x1, z1, 0.24), h, style, tint, R, true);
     if ((D === 'downtown' || D === 'midtown') && w > 13 && d > 13 && v < 0.11) return this.roundBuilding(b, cx, cz, Math.min(w, d) / 2, h, D === 'midtown' ? 'glass' : style, tint, R);
-    if (D === 'industrial' && w > 9 && d > 9 && v < 0.16) return this.silos(b, x0, z0, x1, z1, R);
-    if (D !== 'industrial' && w > 10 && d > 10 && v < 0.27) return this.polyBuilding(b, octagon(x0, z0, x1, z1, R.range(0.14, 0.3)), h, style, tint, R);
+    if (D === 'harbor' && w > 9 && d > 9 && v < 0.16) return this.silos(b, x0, z0, x1, z1, R);
+    if (D !== 'harbor' && w > 10 && d > 10 && v < 0.27) return this.polyBuilding(b, octagon(x0, z0, x1, z1, R.range(0.14, 0.3)), h, style, tint, R);
     if (D !== 'downtown' && w > 12 && d > 12 && v < 0.38) { this.polyBuilding(b, rotatedRect(x0, z0, x1, z1, R.range(0.22, 0.6) * (R.chance(0.5) ? 1 : -1)), h, style, tint, R); this.lotTrees(b, x0, z0, x1, z1, R); return; }
     const F = this.facade[style]; const y0 = CURB;
     // setback sections for tall buildings
@@ -672,7 +772,7 @@ export class World {
       sections.push([x0 + w * ins1, z0 + d * ins1, x1 - w * ins1, z1 - d * ins1, y0 + h1, y0 + h2]);
       sections.push([x0 + w * ins2, z0 + d * ins2, x1 - w * ins2, z1 - d * ins2, y0 + h2, y0 + h]);
     } else sections.push([x0, z0, x1, z1, y0, y0 + h]);
-    const hasShop = (D === 'midtown' || D === 'heights' || D === 'downtown') && style !== 'warehouse';
+    const hasShop = SHOPPY.has(D) && style !== 'warehouse';
     for (const [sx0, sz0, sx1, sz1, sy0, sy1] of sections) {
       F.gb.sides(sx0, sx1, sy0, sy1, sz0, sz1, F.tw, F.th, tint, sy0 - y0);
       this.gb.roof.top(sx0, sx1, sy1, sz0, sz1, 4, [0.75, 0.75, 0.75]);
@@ -684,7 +784,8 @@ export class World {
         this.gb.metal.box(sx0 - 0.15, sx1 + 0.15, sy1 - 0.2, sy1 + 0.5, sz0 - 0.15, sz1 + 0.15, [1, 1, 1]);
       }
     }
-    if (hasShop && h > 8) { const S = R.pick(this.shops); S.gb.sides(x0 - 0.25, x1 + 0.25, y0, y0 + 4.5, z0 - 0.25, z1 + 0.25, 12, 4.5, [1, 1, 1]); this.gb.metal.box(x0 - 0.6, x1 + 0.6, y0 + 4.5, y0 + 4.85, z0 - 0.6, z1 + 0.6, [1, 1, 1]); }
+    if (hasShop && h > 7.5) this.shopDoor(b, this.shopBandBox(x0, z0, x1, z1, y0, R));
+    else this.boxDoor(b, x0, z0, x1, z1, D, style);
     // rooftop clutter on the top section
     const [tx0, tz0, tx1, tz1, , ty] = sections[sections.length - 1];
     const tw = tx1 - tx0, td = tz1 - tz0;
@@ -692,10 +793,18 @@ export class World {
     for (let k = 0; k < nAC; k++) { const ax = R.range(tx0 + 1.5, tx1 - 3.5), az = R.range(tz0 + 1.5, tz1 - 3.5); this.gb.props.box(ax, ax + 2, ty, ty + 1.2, az, az + 1.6, [0.72, 0.74, 0.76]); this.gb.props.box(ax + 0.3, ax + 1.7, ty + 1.2, ty + 1.3, az + 0.3, az + 1.3, [0.3, 0.3, 0.32]); }
     if (style === 'brick' && R.chance(0.5) && tw > 8) this.waterTower(tx0 + tw * 0.7, tz0 + td * 0.3, ty, R);
     if (h > 120) { const ax = (tx0 + tx1) / 2, az = (tz0 + tz1) / 2; const hgt = R.range(12, 30); const m = new THREE.Matrix4().makeTranslation(ax, ty + hgt / 2, az); this.gb.metal.geo(new THREE.CylinderGeometry(0.25, 0.5, hgt, 6), m, [1, 1, 1]); this.props.beacon(ax, ty + hgt + 0.3, az); }
-    if (D === 'downtown' && h > 90 && h < 120 && tw > 14 && td > 14 && R.chance(0.6)) this.helipad((tx0 + tx1) / 2, ty + 0.05, (tz0 + tz1) / 2, Math.min(tw, td) * 0.42);
-    if ((D === 'midtown' || D === 'heights') && R.chance(0.16) && tw > 10) this.props.billboard((tx0 + tx1) / 2, ty, (tz0 + tz1) / 2, R.chance(0.5) ? 0 : Math.PI / 2, Math.min(12, tw * 0.9));
-    this.boxCollider(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3, 0, CURB + h);
+    if (D === 'downtown' && h > 90 && h < 170 && tw > 14 && td > 14 && R.chance(0.6)) this.helipad((tx0 + tx1) / 2, ty + 0.05, (tz0 + tz1) / 2, Math.min(tw, td) * 0.42);
+    if ((D === 'midtown' || D === 'studio' || D === 'beach2') && R.chance(0.16) && tw > 10) this.props.billboard((tx0 + tx1) / 2, ty, (tz0 + tz1) / 2, R.chance(0.5) ? 0 : Math.PI / 2, Math.min(12, tw * 0.9));
+    const col = this.boxCollider(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3, 0, CURB + h); col.bld = { style, tint };
     this.buildings.push({ x0, z0, x1, z1, h, style });
+  }
+  // a door on the street-facing side of a plain box building, and the kind of room behind it
+  boxDoor(b, x0, z0, x1, z1, D, style) {
+    if (x1 - x0 < 5 || z1 - z0 < 5) return;
+    const f = this.frontFace(b, x0, z0, x1, z1); const n = [[0, 1], [0, -1], [1, 0], [-1, 0]][f];
+    const x = f < 2 ? (x0 + x1) / 2 : f === 2 ? x1 : x0, z = f < 2 ? (f === 0 ? z1 : z0) : (z0 + z1) / 2;
+    const kind = D === 'downtown' || style === 'glass' || style === 'teal' || style === 'office' ? 'office' : D === 'arts' || style === 'warehouse' || style === 'brick' ? 'loft' : 'apartment';
+    this.addDoor(x, z, n[0], n[1], kind, kind === 'office' ? 'Office building' : kind === 'loft' ? 'Loft building' : 'Apartment building', true);
   }
   // any convex footprint: octagons, rotated slabs, flatiron wedges along the avenues
   polyBuilding(b, poly, h, style, tint, R, tower = false) {
@@ -709,14 +818,21 @@ export class World {
       if (style !== 'glass' && style !== 'teal') this.gb.props.ring(sp, sy1, sy1 + 0.9, 0.35, [0.62, 0.6, 0.58]);
       else this.gb.metal.ring(inset(sp, -0.15), sy1 - 0.2, sy1 + 0.5, 0.3, [1, 1, 1]);
     }
-    const hasShop = (D === 'midtown' || D === 'heights' || D === 'downtown') && style !== 'warehouse';
-    if (hasShop && h > 8) { const S = R.pick(this.shops); S.gb.prism(inset(poly, -0.25), y0, y0 + 4.5, 12, 4.5, [1, 1, 1]); this.gb.metal.ring(inset(poly, -0.65), y0 + 4.5, y0 + 4.85, 0.45, [1, 1, 1]); }
+    const hasShop = SHOPPY.has(D) && style !== 'warehouse';
+    if (hasShop && h > 7.5) this.shopDoor(b, this.shopBandPoly(poly, y0, R));
+    else this.polyDoor(b, poly, D, style);
     const top = sections[sections.length - 1][0], ty = sections[sections.length - 1][2]; const [bx0, bz0, bx1, bz1] = bbox(top); const [ccx, ccz] = centroid(top);
     for (let k = 0, n = 0; k < 12 && n < 3; k++) { const ax = R.range(bx0, bx1), az = R.range(bz0, bz1); if (!inPoly(top, ax, az, -2.4)) continue; n++; this.gb.props.box(ax - 1, ax + 1, ty, ty + 1.2, az - 0.8, az + 0.8, [0.72, 0.74, 0.76]); this.gb.props.box(ax - 0.7, ax + 0.7, ty + 1.2, ty + 1.3, az - 0.5, az + 0.5, [0.3, 0.3, 0.32]); }
     if (h > 120) { const hgt = R.range(14, 34); const m = new THREE.Matrix4().makeTranslation(ccx, ty + hgt / 2, ccz); this.gb.metal.geo(new THREE.CylinderGeometry(0.25, 0.55, hgt, 6), m, [1, 1, 1]); this.props.beacon(ccx, ty + hgt + 0.3, ccz); }
     else if (style === 'brick' && R.chance(0.4) && inPoly(top, ccx, ccz, -3)) this.waterTower(ccx, ccz, ty, R);
-    this.polyCollider(inset(poly, -0.3), 0, CURB + h);
+    const pc = this.polyCollider(inset(poly, -0.3), 0, CURB + h); pc.bld = { style, tint };
     const [x0, z0, x1, z1] = bbox(poly); this.buildings.push({ x0, z0, x1, z1, h, style, poly });
+  }
+  polyDoor(b, poly, D, style) {
+    const p = orient(poly); let best = null, bd = 1e9;
+    for (let i = 0; i < p.length; i++) { const a = p[i], c = p[(i + 1) % p.length]; const L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 3) continue; const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2; const d = SLAB - Math.max(Math.abs(mx - b.cx), Math.abs(mz - b.cz)); if (d < bd) { bd = d; best = [mx, mz, (c[1] - a[1]) / L, -(c[0] - a[0]) / L]; } }
+    if (!best) return; const kind = D === 'downtown' || style === 'glass' || style === 'teal' || style === 'office' ? 'office' : D === 'arts' || style === 'brick' ? 'loft' : 'apartment';
+    this.addDoor(best[0], best[1], best[2], best[3], kind, kind === 'office' ? 'Office building' : kind === 'loft' ? 'Loft building' : 'Apartment building', true);
   }
   roundBuilding(b, cx, cz, r, h, style, tint, R) {
     const N = 22; const circ = (rr) => Array.from({ length: N }, (_, i) => { const a = (i / N) * Math.PI * 2; return [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]; });
@@ -726,11 +842,11 @@ export class World {
       const yt = y0 + h * f; const pts = orient(circ(r * k));
       F.gb.prism(pts, yb, yt, F.tw, F.th, tint, yb - y0); this.gb.roof.poly(pts, yt, 4, [0.75, 0.75, 0.75]); this.gb.metal.ring(orient(circ(r * k + 0.2)), yt - 0.2, yt + 0.6, 0.35, [1, 1, 1]); yb = yt;
     }
-    if ((D === 'midtown' || D === 'downtown') && h > 8) { const S = R.pick(this.shops); S.gb.prism(orient(circ(r + 0.25)), y0, y0 + 4.5, 12, 4.5, [1, 1, 1]); }
+    if ((D === 'midtown' || D === 'downtown') && h > 8) this.shopDoor(b, this.shopBandPoly(circ(r), y0, R));
     const top = r * tiers[tiers.length - 1][0];
     if (h > 120) { const hgt = R.range(18, 36); const m = new THREE.Matrix4().makeTranslation(cx, y0 + h + hgt / 2, cz); this.gb.metal.geo(new THREE.CylinderGeometry(0.25, 0.6, hgt, 6), m, [1, 1, 1]); this.props.beacon(cx, y0 + h + hgt + 0.3, cz); }
     else if (top > 8 && h > 40 && R.chance(0.5)) this.helipad(cx, y0 + h + 0.05, cz, top * 0.6);
-    this.circleCollider(cx, cz, r + 0.3, 0, CURB + h, null, true);
+    const cc = this.circleCollider(cx, cz, r + 0.3, 0, CURB + h, null, true); cc.bld = { style, tint };
     this.buildings.push({ x0: cx - r, z0: cz - r, x1: cx + r, z1: cz + r, h, style, poly: circ(r), round: true });
     this.lotTrees(b, cx - r, cz - r, cx + r, cz + r, R);
   }
@@ -749,7 +865,7 @@ export class World {
   }
   // a few street trees in the open space a rotated or round building leaves behind
   lotTrees(b, x0, z0, x1, z1, R) {
-    if (b.district === 'industrial') return;
+    if (b.district === 'harbor') return;
     for (const [x, z] of [[x0 + 1.2, z0 + 1.2], [x1 - 1.2, z0 + 1.2], [x1 - 1.2, z1 - 1.2], [x0 + 1.2, z1 - 1.2]]) if (R.chance(0.6) && !this.insideBuilding(x, z, 1.4) && this.onSlab(x, z)) this.props.tree(x, z, CURB, R.range(0.6, 0.85), 'leaf');
   }
   // split blocks along an avenue: a regular corner building plus two wedges with blunt flatiron noses
@@ -907,7 +1023,7 @@ export class World {
     (this.specials.stores || (this.specials.stores = [])).push({ x: gx, z: z0 - 2, door: [gx, z0], x0: ix0, x1: ix1, z0: iz0, z1: iz1, roofY: h, counter: [gx, cz0 - 0.9], clerk: [gx, cz1 + 1.0], light: [gx, h - 0.7, (z0 + z1) / 2] });
     const L = LOT; return [[cx - L, cz - L, x0 - 1, cz + L], [x1 + 1, cz - L, cx + L, cz + L], [x0 - 1, z1 + 1, x1 + 1, cz + L]];
   }
-  interiorAt(x, z) { for (const s of this.specials.stores || []) if (x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.4 && z < s.z1 + 0.2) return s; return null; }
+  interiorAt(x, z) { if (x > ROOM_X) return this.roomAt(x, z); for (const s of [...(this.specials.stores || []), ...(this.specials.markets || [])]) if (x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.4 && z < s.z1 + 0.2) return s; return null; }
   inDealer(x, z) { const d = this.specials.dealer; return !!d && x > d.x0 && x < d.x1 && z > d.z0 - 0.3 && z < d.z1; }
 
   placeCivic(b, rects, kind) {
@@ -929,7 +1045,7 @@ export class World {
       this.ensureStoreMats();
       const dm = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.8), this.storeMat.dark); dm.position.set(cx, CURB + 1.4, z0 - 0.03); dm.rotation.y = Math.PI; this.root.add(dm);
       this.gb.metal.box(cx - 1.75, cx - 1.6, CURB, CURB + 2.95, z0 - 0.15, z0, [1, 1, 1]); this.gb.metal.box(cx + 1.6, cx + 1.75, CURB, CURB + 2.95, z0 - 0.15, z0, [1, 1, 1]); this.gb.metal.box(cx - 1.75, cx + 1.75, CURB + 2.8, CURB + 2.95, z0 - 0.15, z0, [1, 1, 1]); this.gb.metal.box(cx - 0.03, cx + 0.03, CURB, CURB + 2.8, z0 - 0.1, z0, [1, 1, 1]);
-      this.props.sign('FRONT DESK · JOIN SAPD', cx, CURB + 3.45, z0 - 0.3, Math.PI, 4.8, 0.55, { bg: '#0d2c6b', fg: '#ffffff', size: 56 });
+      this.props.sign('FRONT DESK · JOIN LAPD', cx, CURB + 3.45, z0 - 0.3, Math.PI, 4.8, 0.55, { bg: '#0d2c6b', fg: '#ffffff', size: 56 });
       const bays = [cx + 12.5, cx + 17.5, cx + 22.5, cx - 12.5, cx - 17.5, cx - 22.5].map((x) => ({ x, z: z0 - 5.2, yaw: Math.PI }));
       for (const bb of bays) for (const e of [-1.6, 1.6]) this.gb.props.box(bb.x + e - 0.06, bb.x + e + 0.06, CURB + 0.006, CURB + 0.012, bb.z - 2.8, bb.z + 2.8, [0.95, 0.95, 0.95]);
       const displays = [{ type: 'police', x: bays[1].x, z: bays[1].z, yaw: Math.PI }, { type: 'policeSUV', x: bays[2].x, z: bays[2].z, yaw: Math.PI }, { type: 'police', x: bays[4].x, z: bays[4].z, yaw: Math.PI }];
@@ -949,8 +1065,8 @@ export class World {
     m.makeTranslation(cx, CURB + 2.6, cz); this.gb.props.geo(new THREE.CylinderGeometry(1.5, 0.5, 0.4, 16), m, [0.8, 0.78, 0.74]);
     this.props.water(cx, CURB + 0.55, cz, 5.1);
     this.circleCollider(cx, cz, 5.7, 0, 0.9);
-    if (b.i === 2 && b.j === 2) this.addRamp(cx + 14, cz + SLAB - 13, 0, 7, 13, 2.4, CURB, 'mega'); // mega jump across the road south into the parking lot
-    if (b.i === 6 && b.j === 4) this.addRamp(cx - 16, cz - 10, Math.PI / 2, 5, 9, 1.4, CURB + 0.004);
+    if (b.mega) this.addRamp(cx + 14, cz + SLAB - 13, 0, 7, 13, 2.4, CURB, 'mega'); // mega jump across the road south into the parking lot
+    if (b.ramp) this.addRamp(cx - 16, cz - 10, Math.PI / 2, 5, 9, 1.4, CURB + 0.004);
     // trees avoiding paths, fountain and ramp run-ups
     let n = 0;
     for (let k = 0; k < 120 && n < 34; k++) {
@@ -1044,8 +1160,7 @@ export class World {
         // corner of the junction on the right of the approach; at the big avenue junctions slide back until it's on a sidewalk
         let t = big ? this.stopDist(k, l, dg) - 1.5 : 11.2, px = 0, pz = 0;
         for (let tries = 0; tries < 16; tries++) { px = nx - dx * t + rx * half; pz = nz - dz * t + rz * half; if (this.onSlab(px, pz) && !this.insideBuilding(px, pz, 0.6)) break; t += 1; }
-        this.props.trafficLight(px, pz, dx, dz, rx, rz, k, l, this.axisOf([ak, al], [k, l]));
-        this.circleCollider(px, pz, 0.22, 0, 7);
+        this.props.trafficLight(px, pz, dx, dz, rx, rz, k, l, this.axisOf([ak, al], [k, l])); // (knockable: registers its own collider)
       }
     }
   }
@@ -1053,26 +1168,27 @@ export class World {
   buildStreetFurniture(R) {
     const edge = RW / 2 + 0.7;
     for (let l = 0; l <= NB; l++) for (let k = 0; k < NB; k++) for (const axis of ['x', 'z']) {
+      if (axis === 'x' ? !this.edgeOK(k, l, k + 1, l) : !this.edgeOK(l, k, l, k + 1)) continue;
       const [ax, az] = axis === 'x' ? this.nodePos(k, l) : this.nodePos(l, k);
       const dx = axis === 'x' ? 1 : 0, dz = axis === 'x' ? 0 : 1;
       for (const side of [-1, 1]) {
         const ox = -dz * side, oz = dx * side; // lateral unit (side)
         const blk = this.blockAt(ax + dx * P / 2 + ox * (RW / 2 + 5), az + dz * P / 2 + oz * (RW / 2 + 5));
         const outer = !blk; // outer side of perimeter roads: the promenade handles it
-        const leafy = blk && (blk.district === 'heights' || blk.district === 'midtown' || blk.kind === 'park');
+        const leafy = blk && (['residential', 'suburb', 'hills', 'midtown', 'beach', 'beach2', 'studio'].includes(blk.district) || blk.kind === 'park'); const palms = blk && ['hills', 'beach', 'beach2', 'studio'].includes(blk.district);
         for (let s = 24; s < P - 20; s += 30) {
           const x = ax + dx * (s + (side > 0 ? 6 : 0)) + ox * edge, z = az + dz * (s + (side > 0 ? 6 : 0)) + oz * edge;
           if (this.onSlab(x, z) && !this.insideBuilding(x, z, 0.5)) this.props.streetlight(x, z, Math.atan2(-ox, -oz), CURB);
         }
         if (outer) continue;
-        if (leafy) for (let s = 16; s < P - 14; s += 15) { const x = ax + dx * (s + 7) + ox * (RW / 2 + 1.4), z = az + dz * (s + 7) + oz * (RW / 2 + 1.4); if (R.chance(0.75) && !this.nearRamp(x, z) && this.onSlab(x, z) && !this.insideBuilding(x, z, 0.8)) this.props.tree(x, z, CURB, R.range(0.75, 1.05), 'leaf'); }
+        if (leafy) for (let s = 16; s < P - 14; s += 15) { const x = ax + dx * (s + 7) + ox * (RW / 2 + 1.4), z = az + dz * (s + 7) + oz * (RW / 2 + 1.4); if (R.chance(0.75) && !this.nearRamp(x, z) && this.onSlab(x, z) && !this.insideBuilding(x, z, 0.8)) this.props.tree(x, z, CURB, palms ? R.range(1.0, 1.3) : R.range(0.75, 1.05), palms ? 'palm' : 'leaf'); }
         // misc props near block corners
         if (blk && blk.kind !== 'park') {
           const put = (kind, s, lat, yaw) => { const x = ax + dx * s + ox * lat, z = az + dz * s + oz * lat; if (this.onSlab(x, z) && !this.insideBuilding(x, z, 0.6)) this.props.add(kind, x, z, yaw, CURB); };
           if (R.chance(0.7)) put('hydrant', blk.diag ? 30 : 18, RW / 2 + 0.9, 0);
           if (R.chance(0.5)) put('mailbox', P - 22, RW / 2 + 0.9, Math.atan2(ox, oz));
           if (R.chance(0.6)) put('trash', P / 2 + 4, RW / 2 + 0.9, 0);
-          if (blk.district !== 'industrial' && R.chance(0.35)) put('bench', P / 2 - 6, RW / 2 + 4.2, Math.atan2(ox, oz) + Math.PI);
+          if (blk.district !== 'harbor' && R.chance(0.35)) put('bench', P / 2 - 6, RW / 2 + 4.2, Math.atan2(ox, oz) + Math.PI);
         }
         // parking slots on the right-hand strip for traffic heading +axis when side=+1 ... both strips used
         for (let s = 24; s < P - 24; s += 6.5) {
@@ -1090,7 +1206,7 @@ export class World {
   buildAvenueFurniture(R) {
     for (const D of this.diags) for (let i = 0; i + 1 < D.nodes.length; i++) {
       const [ax, az] = this.nodePos(...D.nodes[i]), [bx, bz] = this.nodePos(...D.nodes[i + 1]); const L = Math.hypot(bx - ax, bz - az); const dx = (bx - ax) / L, dz = (bz - az) / L;
-      const blk = this.blockAt((ax + bx) / 2 + 20 * dz, (az + bz) / 2 - 20 * dx); const leafy = blk && blk.district !== 'industrial';
+      const blk = this.blockAt((ax + bx) / 2 + 20 * dz, (az + bz) / 2 - 20 * dx); const leafy = blk && blk.district !== 'harbor';
       for (const side of [-1, 1]) {
         const ox = -dz * side, oz = dx * side;
         for (let s = 32 + (side > 0 ? 13 : 0); s < L - 30; s += 26) { const x = ax + dx * s + ox * (DH + 0.8), z = az + dz * s + oz * (DH + 0.8); if (this.onSlab(x, z) && !this.insideBuilding(x, z, 0.5)) this.props.streetlight(x, z, Math.atan2(-ox, -oz), CURB); }
@@ -1098,44 +1214,20 @@ export class World {
       }
     }
   }
-  buildEdge(R) {
-    // promenade ring between the outer roads and the sea wall
-    const a = HALF + RW / 2, b = LIMIT; const col = [0.92, 0.9, 0.86];
-    this.gb.top.top(-b, b, CURB, -b, -a, 4, col); this.gb.top.top(-b, b, CURB, a, b, 4, col);
-    this.gb.top.top(-b, -a, CURB, -a, a, 4, col); this.gb.top.top(a, b, CURB, -a, a, 4, col);
-    // inner curb faces (toward the outer roads)
-    this.gb.curb.sides(-a, a, 0, CURB, -a - 0.02, -a, 3, 3, [1, 1, 1]); this.gb.curb.sides(-a, a, 0, CURB, a, a + 0.02, 3, 3, [1, 1, 1]);
-    this.gb.curb.sides(-a - 0.02, -a, 0, CURB, -a, a, 3, 3, [1, 1, 1]); this.gb.curb.sides(a, a + 0.02, 0, CURB, -a, a, 3, 3, [1, 1, 1]);
-    // sea wall (barrier + drop)
-    const wall = [0.78, 0.77, 0.74], t = 0.6, wh = 1.05;
-    for (const [x0, x1, z0, z1] of [[-b, b, -b - t, -b], [-b, b, b, b + t], [-b - t, -b, -b, b], [b, b + t, -b, b]]) {
-      this.gb.props.box(x0, x1, CURB, CURB + wh, z0, z1, wall, 3);
-      this.boxCollider(x0, x1, z0, z1, -5, CURB + wh, false);
-    }
-    this.gb.curb.sides(-b - t, b + t, -3, CURB, -b - t, b + t, 3, 3, [0.9, 0.9, 0.9]);
-    // palms + lamps along the promenade
-    for (let s = -b + 10; s < b - 10; s += 22) {
-      for (const [x, z] of [[s, -b + 4], [s, b - 4], [-b + 4, s], [b - 4, s]]) { if (R.chance(0.8)) this.props.tree(x, z, CURB, R.range(0.9, 1.3), 'palm'); }
-      for (const [x, z] of [[s + 11, -b + 9], [s + 11, b - 9], [-b + 9, s + 11], [b - 9, s + 11]]) this.props.lamp(x, z, CURB);
-    }
-    // harbour cranes along the south shore
-    for (let k = 0; k < 4; k++) this.crane(-240 + k * 150, b - 8, R);
-    for (let k = 0; k < 18; k++) { const cols = [0xc0392b, 0x2471a3, 0x229954, 0xd68910, 0x7d3c98]; this.container(-300 + k * 34 + R.range(-4, 4), b - 18 + (k % 2) * 3, 0, R.pick(cols), R); }
-    // beach strip west
-    const sandM = new THREE.Mesh(new THREE.PlaneGeometry(60, (b + 40) * 2).rotateX(-Math.PI / 2), this.mat.sand); sandM.position.set(-b - 28, -0.6, 0); sandM.receiveShadow = true; this.root.add(sandM);
-  }
-
-  crane(x, z, R) {
-    const col = [0.85, 0.55, 0.1]; const m = new THREE.Matrix4();
-    for (const [dx, dz] of [[-5, -4], [5, -4], [-5, 4], [5, 4]]) { m.makeTranslation(x + dx, CURB + 14, z + dz); this.gb.props.geo(new THREE.BoxGeometry(0.9, 28, 0.9), m, col); this.circleCollider(x + dx, z + dz, 0.7, 0, 28); }
-    m.makeTranslation(x, CURB + 28.5, z - 6); this.gb.props.geo(new THREE.BoxGeometry(12, 2, 40), m, col);
-    m.makeTranslation(x, CURB + 31, z - 2); this.gb.props.geo(new THREE.BoxGeometry(5, 4, 5), m, [0.9, 0.9, 0.88]);
-    m.makeTranslation(x, CURB + 24, z - 20); this.gb.props.geo(new THREE.BoxGeometry(3, 1, 3), m, [0.2, 0.2, 0.2]);
+  crane(x, z, R, yaw = 0) {
+    const col = [0.85, 0.55, 0.1]; const m = new THREE.Matrix4(), r = new THREE.Matrix4().makeRotationY(yaw); const c = Math.cos(yaw), s = Math.sin(yaw);
+    const at = (lx, ly, lz, g, colr) => { m.makeTranslation(x + lx * c + lz * s, ly, z - lx * s + lz * c); m.multiply(r); this.gb.props.geo(g, m, colr); };
+    for (const [dx, dz] of [[-5, -4], [5, -4], [-5, 4], [5, 4]]) { at(dx, CURB + 14, dz, new THREE.BoxGeometry(0.9, 28, 0.9), col); this.circleCollider(x + dx * c + dz * s, z - dx * s + dz * c, 0.6, 0, 28); }
+    at(0, CURB + 28.5, -6, new THREE.BoxGeometry(12, 2, 40), col); at(0, CURB + 31, -2, new THREE.BoxGeometry(5, 4, 5), [0.9, 0.9, 0.88]); at(0, CURB + 24, -20, new THREE.BoxGeometry(3, 1, 3), [0.2, 0.2, 0.2]);
     void R;
   }
 
   finishMeshes() {
-    const add = (gb, mat, cast = true, recv = true) => { if (gb.empty) return null; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = cast; m.receiveShadow = recv; this.root.add(m); return m; };
+    const add = (gb, mat, cast = true, recv = true) => { if (gb.empty) return null; for (const g of gb.buildTiles()) { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = recv; this.root.add(m); } return true; };
+    add(this.gb.road, this.mat.asphalt, false, true);
+    add(this.gb.planks, this.mat.planks, false, true);
+    add(this.gb.wall, this.mat.seawall, false, true);
+    if (this.marketGB) { for (let k = 0; k < 3; k++) add(this.marketGB.shelf[k], this.marketMats.shelf[k], false, true); add(this.marketGB.fridge, this.marketMats.fridge, false, false); }
     for (const s of this.styles) add(this.facade[s].gb, this.facade[s].mat);
     for (const sh of this.shops) add(sh.gb, sh.mat);
     add(this.gb.top, this.mat.sidewalk, false, true);
@@ -1151,21 +1243,30 @@ export class World {
     add(this.gb.asphalt, asp, false, true);
     // mountains on the horizon
     const mm = new THREE.MeshStandardMaterial({ color: 0x5b6f63, roughness: 1, flatShading: true });
-    const R = rng(77);
+    const R = rng(77); const mg = [];
     for (let k = 0; k < 26; k++) {
-      const a = (k / 26) * Math.PI * 2 + R.range(-0.1, 0.1), d = R.range(1700, 2600), h = R.range(120, 420), r = R.range(250, 520);
+      const a = (k / 26) * Math.PI * 2 + R.range(-0.1, 0.1), d = R.range(1900, 2700), h = R.range(120, 420), r = R.range(250, 520);
       const g = new THREE.ConeGeometry(r, h, 7, 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > -h / 2 + 1) { p.setX(i, p.getX(i) * R.range(0.8, 1.2)); p.setZ(i, p.getZ(i) * R.range(0.8, 1.2)); }
-      g.computeVertexNormals(); const m = new THREE.Mesh(g, mm); m.position.set(Math.cos(a) * d, h / 2 - 20, Math.sin(a) * d); this.root.add(m);
+      g.translate(Math.cos(a) * d, h / 2 - 20, Math.sin(a) * d); mg.push(g.toNonIndexed());
     }
+    { const g = mergeGeometries(mg); g.computeVertexNormals(); this.root.add(new THREE.Mesh(g, mm)); } // (one draw call for the whole horizon)
   }
 
   setNight(n) {
     this.night = n;
     for (const m of this.facadeMats) m.emissiveIntensity = n * 1.35;
+    if (this.ferris) this.ferris.mat.emissiveIntensity = n * 1.6;
+    if (this.signMat) this.signMat.emissiveIntensity = n * 0.35;
+    if (this.roomMats) this.roomMats.window.color.setRGB(0.62 - n * 0.55, 0.82 - n * 0.7, 1.0 - n * 0.75);
     this.props.setNight(n);
   }
-  update(dt) { this.time += dt; }
+  update(dt) {
+    this.time += dt;
+    if (this.ferris) { const F = this.ferris, w = F.wheel; w.rotation.z += dt * 0.06; const m = this._fm || (this._fm = new THREE.Matrix4());
+      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2 + w.rotation.z; m.makeTranslation(F.hub[0] + Math.cos(a) * F.R0, F.hub[1] + Math.sin(a) * F.R0 - 0.9, F.hub[2]); F.gond.setMatrixAt(k, m); } F.gond.instanceMatrix.needsUpdate = true; }
+  }
 }
 
 export { GB };
+Object.assign(World.prototype, LostAngels);
 void RoundedBoxGeometry; void mergeGeometries; void SW;

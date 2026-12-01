@@ -48,20 +48,28 @@ export class Player {
     g.peds.carHits(ch);
     // gun store counter
     const st = g.world.interiorAt(ch.pos.x, ch.pos.z);
-    if (st && Math.hypot(ch.pos.x - st.counter[0], ch.pos.z - st.counter[1]) < 2.6) {
+    if (st && st.counter && Math.hypot(ch.pos.x - st.counter[0], ch.pos.z - st.counter[1]) < 2.6) {
       g.hud.prompt('[F] Shop at ~y~Blast Barn~w~'); if (input.hit('KeyF', 'KeyE') && g.lockControls <= 0) g.openShop(st);
       this.hurtT += dt; return;
     }
     // dealership desk, police front desk, police work (arrests, tickets)
     const dl = g.world.specials.dealer, ps = g.world.specials.police;
     if (dl && Math.hypot(ch.pos.x - dl.desk[0], ch.pos.z - dl.desk[1]) < 2.4) { g.hud.prompt('[F] Browse cars at ~y~Big Deal Autos'); if (input.hit('KeyF', 'KeyE') && g.lockControls <= 0) g.openShop(dl, 'dealer'); this.hurtT += dt; return; }
-    if (ps && ps.desk && Math.hypot(ch.pos.x - ps.desk[0], ch.pos.z - ps.desk[1]) < 2.6) { g.hud.prompt(g.police.s.joined ? '[F] SAPD front desk' : '[F] Join the ~b~San Altekz Police'); if (input.hit('KeyF', 'KeyE') && g.lockControls <= 0) g.openShop(ps, 'police'); this.hurtT += dt; return; }
+    if (ps && ps.desk && Math.hypot(ch.pos.x - ps.desk[0], ch.pos.z - ps.desk[1]) < 2.6) { g.hud.prompt(g.police.s.joined ? '[F] LAPD front desk' : '[F] Join the ~b~Lost Angels Police'); if (input.hit('KeyF', 'KeyE') && g.lockControls <= 0) g.openShop(ps, 'police'); this.hurtT += dt; return; }
     if (g.police.onDuty && g.lockControls <= 0 && g.police.footWork(dt)) { this.hurtT += dt; return; }
     // your own totaled car: pay to have it fixed on the spot
     const wreck = st ? null : g.cars.find((c) => c.dead && c.personal && Math.hypot(c.pos.x - ch.pos.x, c.pos.z - ch.pos.z) < Math.max(c.ex, c.ez) + 2.2);
     if (wreck && g.lockControls <= 0) { g.hud.prompt(`[F] Repair your ${wreck.type.name} · ~g~$200`); if (input.hit('KeyF', 'KeyE')) g.dealer.repairWreck(wreck); this.hurtT += dt; return; }
     // car prompt + enter
     const car = st ? null : this.nearestCar();
+    // doors: walk into a building, or back out of the room you're in
+    if (g.indoor) { const r = g.indoor.room; if (Math.hypot(ch.pos.x - r.exit[0], ch.pos.z - r.exit[1]) < 1.7) { g.hud.prompt('[F] Go outside'); if (input.hit('KeyF', 'KeyE') && g.lockControls <= 0) g.leaveRoom(); this.hurtT += dt; return; } }
+    else if (!st && g.lockControls <= 0) {
+      const door = g.world.doorNear(ch.pos.x, ch.pos.z, 1.5);
+      if (door && (!car || Math.hypot(car.pos.x - ch.pos.x, car.pos.z - ch.pos.z) > Math.hypot(door.x - ch.pos.x, door.z - ch.pos.z) + 1.2)) {
+        g.hud.prompt(`[F] Enter ~y~${door.name}`); if (input.hit('KeyF', 'KeyE')) g.enterRoom(door); this.hurtT += dt; return;
+      }
+    }
     if (car && g.lockControls <= 0) {
       const steal = car.driver && car.driver !== 'player'; const cop = car.role === 'police';
       g.hud.prompt(`[F] ${steal ? 'Jack' : cop ? 'Steal police' : 'Steal'} ${car.type.name}`);

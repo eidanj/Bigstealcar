@@ -42,11 +42,9 @@ function pursue(car, tx, tz) {
   if (lz < 0) delta = Math.sign(lx || 1) * 1.0; // target behind: full lock
   return clamp(-delta / Math.max(0.12, car.maxSteer()), -1, 1);
 }
-// nearest point on a street to (x, z): every grid line is a road
-function roadSnap(x, z) {
-  const gx = clamp(Math.round((x + HALF) / P), 0, NB) * P - HALF, gz = clamp(Math.round((z + HALF) / P), 0, NB) * P - HALF;
-  return Math.abs(gx - x) < Math.abs(gz - z) ? [gx, z] : [x, gz];
-}
+// nearest point on a street to (x, z) (only grid lines that really are roads: the coast is ragged)
+let _W = null;
+function roadSnap(x, z) { return _W ? _W.roadSnap(x, z) : [x, z]; }
 function speedCtl(car, target) {
   const v = car.vFwd; const err = target - v; const c = car.ctrl; c.noReverse = true;
   c.throttle = clamp(err * 0.4, 0, 1); c.brake = clamp(-err * 0.35, 0, 1);
@@ -166,11 +164,12 @@ export class PoliceDriver {
   buildPath(tgt, snap) {
     const W = this.game.world, car = this.car;
     // start from the intersection ahead of us (never one behind, or we'd U-turn back and forth)
-    const k0 = Math.floor((car.pos.x + HALF) / P), l0 = Math.floor((car.pos.z + HALF) / P); let from = null, bs = 1e9;
+    _W = W; const k0 = Math.floor((car.pos.x + HALF) / P), l0 = Math.floor((car.pos.z + HALF) / P); let from = null, bs = 1e9;
     for (let k = k0; k <= k0 + 1; k++) for (let l = l0; l <= l0 + 1; l++) {
-      if (k < 0 || l < 0 || k > NB || l > NB) continue; const [x, z] = W.nodePos(k, l); const dxn = x - car.pos.x, dzn = z - car.pos.z;
+      if (k < 0 || l < 0 || k > NB || l > NB || !W.nodeOK(k, l)) continue; const [x, z] = W.nodePos(k, l); const dxn = x - car.pos.x, dzn = z - car.pos.z;
       const sc = Math.hypot(dxn, dzn) + (dxn * car.fwd.x + dzn * car.fwd.z < 0 ? 300 : 0); if (sc < bs) { bs = sc; from = [k, l]; }
     }
+    if (!from) from = W.nearestNode(car.pos.x, car.pos.z);
     const to = W.nearestNode(tgt.x, tgt.z);
     const nodes = W.route(from, to); const pts = [[car.pos.x, car.pos.z]];
     let prev = null, prevN = null;
@@ -306,7 +305,7 @@ export class Population {
     const g = this.game, W = g.world; const f = center || g.focus;
     for (let tries = 0; tries < 30; tries++) {
       const [k0, l0] = W.nearestNode(f.x, f.z); const k = clamp(k0 + Math.floor(Math.random() * 7) - 3, 0, NB), l = clamp(l0 + Math.floor(Math.random() * 7) - 3, 0, NB);
-      const nbs = W.neighbors(k, l); const nb = nbs[Math.floor(Math.random() * nbs.length)]; const li = Math.random() < 0.5 ? 0 : 1;
+      if (!W.nodeOK(k, l)) continue; const nbs = W.neighbors(k, l); if (!nbs.length) continue; const nb = nbs[Math.floor(Math.random() * nbs.length)]; const li = Math.random() < 0.5 ? 0 : 1;
       const [s, e] = W.lanePath(k, l, nb[0], nb[1], li); const t = 0.15 + Math.random() * 0.6;
       const x = s[0] + (e[0] - s[0]) * t, z = s[1] + (e[1] - s[1]) * t; const d = Math.hypot(x - f.x, z - f.z);
       if (d < minD || d > maxD) continue;

@@ -1,9 +1,11 @@
 // Big Steal Car — world constants, vehicle catalogue and default settings.
 export const VERSION = '1.0.0';
 
-// City grid. Roads run along x = k*P - HALF and z = k*P - HALF for k = 0..NB.
+// City grid (Lost Angels). Roads run along x = k*P - HALF and z = k*P - HALF, but only where a land block
+// touches them: CITY_MAP says which grid cells are land (and which neighbourhood they belong to), so the
+// coastline is ragged, not square. A beach runs down the west side, the port sits in the south.
 export const CITY = {
-  NB: 9,            // blocks per side
+  NB: 16,           // grid cells per side (not all of them land)
   P: 88,            // grid pitch (m)
   RW: 20,           // road width: 2 lanes each way + parking strip
   SW: 5,            // sidewalk width
@@ -12,26 +14,66 @@ export const CITY = {
   PARK: 8.7,        // parking strip offset
   EDGE: 30,         // waterfront promenade beyond the outer roads
 };
-CITY.HALF = (CITY.NB * CITY.P) / 2;          // 396
+CITY.HALF = (CITY.NB * CITY.P) / 2;          // 704
 CITY.SLAB = (CITY.P - CITY.RW) / 2;          // half size of a raised block (34)
 CITY.LOT = CITY.SLAB - CITY.SW;              // half size of the buildable lot (29)
-CITY.LIMIT = CITY.HALF + CITY.RW / 2 + CITY.EDGE; // sea wall
+CITY.LIMIT = CITY.HALF + CITY.RW / 2 + CITY.EDGE; // furthest promenade edge
+CITY.G0 = 1300;                               // collision-grid origin offset (covers the beach and the far-off interiors)
 
+// one letter per grid cell: '.' is sea, anything else is land in that neighbourhood (row = j, north to south)
+export const CITY_MAP = [
+  '.....BBBHHHH....',
+  '...BBBBBHHHHHE..',
+  'VVWWBBBBHHHHHEE.',
+  'VVWWBBBBHHHHEEEE',
+  'VVWWWKKKDDDDEEEE',
+  'VVWWKKKKDDDDDEEE',
+  'VSWWKKKKDDDDDAAE',
+  'VSSWKKKKDDDDAAAA',
+  'SSSIIIKKDDDAAAA.',
+  'SSSIIIIIIDAAAAA.',
+  'SSIIIIIIIIAAAA..',
+  '.SIIIIIIIIPPAA..',
+  '..IIIIPPPPPPP...',
+  '...PPPPP..PPP...',
+  '....PPPP..PPP...',
+  '..........PP....',
+];
+// neighbourhoods: display name + building class (what gets built there)
+export const HOODS = {
+  V: { name: 'Venus Beach', cls: 'beach' },
+  S: { name: 'Santa Monique', cls: 'beach2' },
+  W: { name: 'Westwould', cls: 'midtown' },
+  B: { name: 'Beverly Heights', cls: 'hills' },
+  H: { name: "Hollywoodn't", cls: 'studio' },
+  D: { name: 'Downtown', cls: 'downtown' },
+  K: { name: 'K-Town', cls: 'midtown' },
+  E: { name: 'Echo Valley', cls: 'residential' },
+  A: { name: 'Arts District', cls: 'arts' },
+  I: { name: 'Inglewould', cls: 'suburb' },
+  P: { name: 'Port of Lost Angels', cls: 'harbor' },
+};
 export const DISTRICTS = {
-  downtown: { name: 'Central Spire', color: '#ffd166' },
-  midtown: { name: 'Midtown', color: '#8ecae6' },
-  heights: { name: 'Sunset Heights', color: '#f4a261' },
-  industrial: { name: 'Rustwater', color: '#b5838d' },
-  harbor: { name: 'Port Bellmont', color: '#90be6d' },
-  park: { name: 'Greenway Park', color: '#76c893' },
-  stunt: { name: 'Stunt Yard', color: '#f94144' },
+  midtown: { name: 'K-Town' },
+  beach: { name: 'Venus Beach' },
+  stunt: { name: 'Port Stunt Yard' },
+  pier: { name: 'Santa Monique Pier' },
 };
-
-// Special blocks [i, j] -> kind
-export const SPECIAL_BLOCKS = {
-  '2,2': 'park', '6,4': 'park', '1,6': 'park', '4,1': 'park',
-  '7,1': 'stunt', '2,3': 'parking', '5,6': 'plaza',
+// landmarks by grid cell [i, j]
+export const LANDMARKS = {
+  police: [6, 6], hospital: [9, 9], tower: [10, 5], dealer: [6, 2],
+  spray: [[2, 8], [13, 9]], store: [[5, 9], [13, 6]],
+  market: [[3, 4], [6, 9], [12, 8], [10, 2], [14, 3]],
+  parks: { '12,2': 'Griffin Park', '14,5': 'Echo Park', '7,8': 'MacArthy Park', '4,10': 'Inglewould Park' },
+  megaPark: [4, 10], rampPark: [14, 5],
+  stunt: [5, 13], parking: [[4, 11], [6, 1]], plaza: [9, 5], // (6,1): the dealer's overflow lot, where bought helicopters land
 };
+// the beach (west of the grid) and the pier
+CITY.BEACH_Z0 = 2 * CITY.P - CITY.HALF;   // -528: north end of the sand
+CITY.BEACH_Z1 = 11 * CITY.P - CITY.HALF;  // 264: south end
+CITY.PIER_Z = 132;
+// every job pays this much more than its base rate
+export const JOB_PAY = 1.5;
 
 export const PAINT = [
   0xf2f2f0, 0x111214, 0xb8bcc2, 0x5d6168, 0x1d3a6e, 0xb3121b, 0x5e1320, 0x1f4d36,

@@ -165,13 +165,13 @@ function makeMarker(scene, x, z, color, letter, y = 0) {
 
 // ======================= missions =======================
 const MISSIONS = [
-  { id: 'dash', type: 'race', name: 'Downtown Dash', desc: 'Blast through every checkpoint around the Central Spire before the clock runs out.', nodes: [[3, 3], [4, 3], [5, 3], [6, 3], [6, 4], [6, 5], [6, 6], [5, 6], [4, 6], [3, 6], [3, 5], [3, 4], [3, 3]], time: 74, reward: 800 },
-  { id: 'harbor', type: 'race', name: 'Harbor Sprint', desc: 'Race the waterfront of Port Bellmont. Watch out for delivery vans.', nodes: [[0, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [6, 8], [7, 8], [8, 8], [8, 7], [8, 6], [7, 6]], time: 66, reward: 700 },
-  { id: 'zigzag', type: 'race', name: 'Midtown Zigzag', desc: 'Every corner counts. Use the handbrake (Space) to whip around the turns.', nodes: [[1, 1], [2, 1], [2, 2], [3, 2], [3, 1], [4, 1], [4, 2], [5, 2], [5, 1], [6, 1], [6, 2], [7, 2]], time: 82, reward: 900 },
-  { id: 'yard', type: 'stunt', name: 'Yard Launch', desc: 'Floor it through the Stunt Yard and hit the big ramp. Fly at least 28 m!', block: [7, 1], ramp: 'big', target: 28, time: 25, reward: 750 },
-  { id: 'leap', type: 'stunt', name: 'Park Leap', desc: 'Charge across Greenway Park and launch off the mega ramp over the road. Land 28 m+ away!', block: [2, 2], ramp: 'mega', target: 28, time: 30, reward: 900 },
-  { id: 'pursuit', type: 'getaway', name: 'Hot Pursuit', desc: 'The cops are onto you. Lose a 3-star wanted level before time runs out.', at: [[2, 5], [2, 6]], stars: 3, time: 150, reward: 1200 },
-  { id: 'fivealarm', type: 'getaway', name: 'Five-Alarm Getaway', desc: 'Every cruiser in San Altekz wants you. Shake off 4 stars!', at: [[7, 3], [7, 4]], stars: 4, time: 210, reward: 2500 },
+  { id: 'dash', type: 'race', name: 'Downtown Dash', desc: 'Blast through every checkpoint round the Downtown skyscrapers before the clock runs out.', nodes: [[8, 4], [9, 4], [10, 4], [11, 4], [12, 4], [12, 5], [12, 6], [12, 7], [12, 8], [11, 8], [10, 8], [9, 8], [8, 8], [8, 7], [8, 6], [8, 5], [8, 4]], time: 96, reward: 900 },
+  { id: 'harbor', type: 'race', name: 'Harbor Sprint', desc: 'Race the docks of the Port of Lost Angels. Watch out for delivery vans.', nodes: [[3, 13], [4, 13], [5, 13], [6, 13], [7, 13], [8, 13], [9, 13], [10, 13], [11, 13], [12, 13], [13, 13], [13, 14], [13, 15]], time: 74, reward: 700 },
+  { id: 'zigzag', type: 'race', name: 'Westwould Zigzag', desc: 'Every corner counts. Use the handbrake (Space) to whip around the turns.', nodes: [[2, 3], [3, 3], [3, 4], [4, 4], [4, 5], [5, 5], [5, 6], [6, 6], [6, 7], [7, 7], [7, 8], [8, 8]], time: 82, reward: 900 },
+  { id: 'yard', type: 'stunt', name: 'Yard Launch', desc: 'Floor it through the Port Stunt Yard and hit the big ramp. Fly at least 28 m!', block: [5, 13], ramp: 'big', target: 28, time: 25, reward: 750 },
+  { id: 'leap', type: 'stunt', name: 'Park Leap', desc: 'Charge across Inglewould Park and launch off the mega ramp over the road. Land 28 m+ away!', block: [4, 10], ramp: 'mega', target: 28, time: 30, reward: 900 },
+  { id: 'pursuit', type: 'getaway', name: 'Hot Pursuit', desc: 'The cops are onto you. Lose a 3-star wanted level before time runs out.', at: [[3, 8], [3, 9]], stars: 3, time: 150, reward: 1200 },
+  { id: 'fivealarm', type: 'getaway', name: 'Five-Alarm Getaway', desc: 'Every cruiser in Lost Angels wants you. Shake off 4 stars!', at: [[12, 10], [12, 11]], stars: 4, time: 210, reward: 2500 },
 ];
 const TYPE_STYLE = { race: ['#ffd60a', 'R'], stunt: ['#38d39f', 'S'], getaway: ['#ff4d6d', 'G'] };
 

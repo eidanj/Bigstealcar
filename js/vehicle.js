@@ -311,7 +311,7 @@ export class Vehicle {
         const jn = -(1 + 0.22) * vn / this.kAlong(r, _n); _t.copy(_n).multiplyScalar(jn); this.impulse(_t, r);
         _t.copy(vP).addScaledVector(_n, -vn); _t.y = 0; const vt = _t.length();
         if (vt > 0.01) { _t.multiplyScalar(1 / vt); const jt = Math.min(vt / this.kAlong(r, _t), 0.3 * jn); _t.multiplyScalar(-jt); this.impulse(_t, r); }
-        this.wake(); this.game.onImpact(this, null, jn, cp, _n, 'wall', -vn, vt);
+        this.wake(); this.game.onImpact(this, null, jn, cp, _n, 'wall', -vn, vt, col);
       }
     }
   }

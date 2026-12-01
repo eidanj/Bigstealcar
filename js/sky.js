@@ -96,7 +96,7 @@ export class Environment {
     const size = { low: 1024, medium: 1536, high: 2048, ultra: 4096 }[q] || 2048;
     this.sun.castShadow = q !== 'low';
     const s = this.sun.shadow; s.mapSize.set(size, size); s.bias = -0.0003; s.normalBias = 0.04;
-    const ext = q === 'ultra' ? 110 : 85; s.camera.left = -ext; s.camera.right = ext; s.camera.top = ext; s.camera.bottom = -ext; s.camera.near = 1; s.camera.far = 900; s.camera.updateProjectionMatrix();
+    const ext = q === 'ultra' ? 110 : 85; s.camera.left = -ext; s.camera.right = ext; s.camera.top = ext; s.camera.bottom = -ext; s.camera.near = 1; s.camera.far = 1400; s.camera.updateProjectionMatrix();
     if (s.map) { s.map.dispose(); s.map = null; }
     this.shadowExt = ext;
     if (this.cloudMat) { const c = makeClouds(q); this.cloudMat.dispose(); this.cloudMat = c; this.clouds.material = c; }
@@ -123,7 +123,9 @@ export class Environment {
     r.setRenderTarget(prev); r.shadowMap.autoUpdate = au; r.shadowMap.needsUpdate = nu;
     if (++this.probeFace === 6) {
       this.probeFace = 0; this.probeRT.texture.needsPMREMUpdate = true;
-      if (!this.probeReady) { this.probeReady = true; this.scene.environment = this.probeRT.texture; this.onProbe && this.onProbe(this.probeRT.texture); }
+      // (the probe only feeds car reflections; the world's ambient light stays on the steady sky environment, or
+      // walking into a shadow re-captured a dark probe and dimmed everything, then flashed it bright again)
+      if (!this.probeReady) { this.probeReady = true; this.onProbe && this.onProbe(this.probeRT.texture); }
     }
   }
   setTimeMode(mode, first) { this.mode = mode; if (PRESETS[mode] !== undefined) this.hours = PRESETS[mode]; else if (first) this.hours = 9.5; this.envTimer = 99; }
@@ -143,11 +145,11 @@ export class Environment {
     const L = this.night > 0.5 ? moonDir : this.sunDir;
     const sunCol = new THREE.Color().setRGB(1, lerp(0.95, 0.62, dusk), lerp(0.9, 0.38, dusk));
     this.sun.color.copy(this.night > 0.5 ? new THREE.Color(0.62, 0.72, 1.0) : sunCol);
-    this.sun.intensity = this.night > 0.5 ? 0.4 * smooth(0.5, 1, this.night) : 3.6 * smooth(-0.02, 0.12, sunUp);
+    this.sun.intensity = this.indoor ? 0 : this.night > 0.5 ? 0.4 * smooth(0.5, 1, this.night) : 3.6 * smooth(-0.02, 0.12, sunUp); // (indoors: no sun through the ceiling)
     const f = focus; const ext = this.shadowExt;
     // texel snapping to stop shadow shimmer
     const snap = (ext * 2) / this.sun.shadow.mapSize.x; const fx = Math.round(f.x / snap) * snap, fz = Math.round(f.z / snap) * snap;
-    this.sun.target.position.set(fx, 0, fz); this.sun.position.set(fx + L.x * 400, L.y * 400, fz + L.z * 400);
+    this.sun.target.position.set(fx, 0, fz); this.sun.position.set(fx + L.x * 700, L.y * 700, fz + L.z * 700); // (far enough up that the 400 m tower still casts)
     this.hemi.intensity = lerp(0.22, 0.45, this.night); this.hemi.color.setRGB(lerp(0.75, 0.25, this.night), lerp(0.85, 0.32, this.night), lerp(1.0, 0.55, this.night));
     this.hemi.groundColor.setRGB(lerp(0.36, 0.08, this.night), lerp(0.33, 0.08, this.night), lerp(0.3, 0.1, this.night));
     // fog/horizon colour
@@ -155,7 +157,7 @@ export class Environment {
     const fc = day.clone().lerp(gold, dusk * (1 - this.night)).lerp(nightC, this.night);
     this.fog.color.copy(fc); this.fog.near = lerp(320, 90, this.night); this.fog.far = lerp(1800, 750, this.night);
     this.renderer.toneMappingExposure = lerp(0.58, 1.15, this.night) + dusk * 0.1;
-    this.scene.environmentIntensity = this.probeReady ? lerp(0.55, 0.8, this.night) : lerp(0.36, 0.42, this.night);
+    this.scene.environmentIntensity = lerp(0.36, 0.42, this.night) * (this.indoor ? 0.7 : 1);
     this.stars.material.opacity = smooth(0.4, 1, this.night) * 0.9;
     this.moon.position.set(f.x + moonDir.x * 3500, moonDir.y * 3500, f.z + moonDir.z * 3500); this.moon.visible = this.night > 0.3;
     this.stars.position.set(f.x, 0, f.z); this.sky.position.set(f.x, 0, f.z);
@@ -170,7 +172,7 @@ export class Environment {
     this.waterNormal.offset.x += dt * 0.01; this.waterNormal.offset.y += dt * 0.006;
     // env map refresh
     this.envTimer += dt;
-    if (!this.probeReady && this.envTimer > 2.5 && (this.envTimer > 30 || this.lastEnvDir.distanceTo(this.sunDir) > 0.02)) {
+    if (this.envTimer > 2.5 && (this.envTimer > 30 || this.lastEnvDir.distanceTo(this.sunDir) > 0.02)) {
       this.envTimer = 0; this.lastEnvDir.copy(this.sunDir);
       this.envGround.material.color.copy(fc).multiplyScalar(0.5);
       const rt = this.pmrem.fromScene(this.envScene, 0, 1, 2000); if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture;

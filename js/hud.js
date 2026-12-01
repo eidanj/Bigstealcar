@@ -4,7 +4,8 @@ import { $, clamp, fmtMoney } from './util.js';
 import { inset as insetPoly } from './world.js';
 
 const { HALF, RW, LIMIT, P, NB, SLAB } = CITY;
-const EXT = LIMIT + 30; // map extent (m)
+const EXT = 960; // map extent (m): covers the beach out west and the port down south
+const BASEK = 0.904; // the minimap's old px per metre (zoom is relative to it)
 
 export function fmt(s) { // GTA-style colour codes: ~y~ yellow, ~g~ green, ~r~ red, ~b~ blue, ~w~ white; [F] key caps
   let out = '', open = false;
@@ -56,14 +57,15 @@ export class HUD {
 
   // ---------- pre-rendered city map ----------
   buildMap() {
-    const W = this.g.world; const S = 1400; const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+    const W = this.g.world; const S = 2048; const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
     const k = S / (EXT * 2); const X = (v) => (v + EXT) * k; this.mapK = k; this.mapCanvas = c;
     x.fillStyle = '#2b5872'; x.fillRect(0, 0, S, S);
     // subtle water texture
     x.strokeStyle = 'rgba(255,255,255,0.04)'; for (let i = 0; i < S; i += 9) { x.beginPath(); x.moveTo(0, i); x.lineTo(S, i + 30); x.stroke(); }
-    x.fillStyle = '#c8b98f'; x.fillRect(X(-LIMIT - 58), X(-LIMIT - 40), (58 - 2) * k, (LIMIT * 2 + 80) * k); // beach
-    x.fillStyle = '#7d7a72'; x.fillRect(X(-LIMIT), X(-LIMIT), LIMIT * 2 * k, LIMIT * 2 * k);
-    x.fillStyle = '#9da2a8'; const e = HALF + RW / 2; x.fillRect(X(-e), X(-e), e * 2 * k, e * 2 * k);
+    // beach: sand down to the waterline
+    if (W.mapSand) { const sd = W.mapSand; x.fillStyle = '#d8c79a'; x.beginPath(); x.moveTo(X(sd.x1), X(sd.z0)); for (let z = sd.z0; z <= sd.z1; z += 8) x.lineTo(X(sd.x1 - W.waterline(z)), X(z)); x.lineTo(X(sd.x1), X(sd.z1)); x.closePath(); x.fill(); }
+    x.fillStyle = '#7d7a72'; for (const [a, b, e2, f2] of W.mapRects.prom) x.fillRect(X(a), X(b), (e2 - a) * k + 0.5, (f2 - b) * k + 0.5);
+    x.fillStyle = '#9da2a8'; for (const [a, b, e2, f2] of W.mapRects.road) x.fillRect(X(a), X(b), (e2 - a) * k + 0.5, (f2 - b) * k + 0.5);
     const path = (pts) => { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(X(a), X(b)) : x.moveTo(X(a), X(b)))); x.closePath(); };
     for (const b of W.blocks) {
       const col = b.kind === 'park' ? '#4f7d4a' : b.kind === 'stunt' ? '#6b5d4a' : b.kind === 'parking' ? '#7c8085' : b.kind === 'plaza' ? '#8d8676' : '#5a5e64';
@@ -79,7 +81,12 @@ export class HUD {
     x.fillStyle = '#f2c14e'; for (const r of W.ramps) { x.save(); x.translate(X(r.x + Math.sin(r.yaw) * r.l / 2), X(r.z + Math.cos(r.yaw) * r.l / 2)); x.rotate(-r.yaw); x.fillRect(-r.w * k / 2, -r.l * k / 2, r.w * k, r.l * k); x.restore(); }
     // road centre lines
     x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 1;
-    for (let i = 0; i <= NB; i++) { const v = i * P - HALF; x.beginPath(); x.moveTo(X(-HALF), X(v)); x.lineTo(X(HALF), X(v)); x.stroke(); x.beginPath(); x.moveTo(X(v), X(-HALF)); x.lineTo(X(v), X(HALF)); x.stroke(); }
+    for (let l = 0; l <= NB; l++) for (let kk = 0; kk < NB; kk++) {
+      if (W.edgeOK(kk, l, kk + 1, l)) { x.beginPath(); x.moveTo(X(kk * P - HALF), X(l * P - HALF)); x.lineTo(X((kk + 1) * P - HALF), X(l * P - HALF)); x.stroke(); }
+      if (W.edgeOK(l, kk, l, kk + 1)) { x.beginPath(); x.moveTo(X(l * P - HALF), X(kk * P - HALF)); x.lineTo(X(l * P - HALF), X((kk + 1) * P - HALF)); x.stroke(); }
+    }
+    // the pier
+    x.fillStyle = '#8a6a4a'; x.fillRect(X(-HALF - RW / 2 - 175), X(CITY.PIER_Z - 7.5), 167 * k, 15 * k);
     for (const D of W.diags) { const [ax, az] = W.nodePos(...D.nodes[0]), [bx, bz] = W.nodePos(...D.nodes[D.nodes.length - 1]); x.beginPath(); x.moveTo(X(ax), X(az)); x.lineTo(X(bx), X(bz)); x.stroke(); }
   }
 
@@ -181,7 +188,7 @@ export class HUD {
     x.fillStyle = '#2b5872'; x.fillRect(0, 0, w, h);
     const cx = w / 2, cy = h * 0.62;
     x.translate(cx, cy); x.rotate(rot); x.scale(zoom, zoom);
-    const k = this.mapK; x.imageSmoothingEnabled = true;
+    const k = this.mapK; x.imageSmoothingEnabled = true; x.scale(BASEK / k, BASEK / k);
     x.drawImage(this.mapCanvas, -(f.x + EXT) * k, -(f.z + EXT) * k);
     // GPS route
     const route = this.routePoints(dt0);
@@ -191,7 +198,7 @@ export class HUD {
     x.restore();
     // blips (drawn upright)
     const blip = (wx, wz, draw, clampEdge = true) => {
-      let dx = (wx - f.x) * k * zoom, dz = (wz - f.z) * k * zoom; let u = dx * cs - dz * sn, v = dx * sn + dz * cs;
+      let dx = (wx - f.x) * BASEK * zoom, dz = (wz - f.z) * BASEK * zoom; let u = dx * cs - dz * sn, v = dx * sn + dz * cs;
       const mx = w / 2 - 10 * dpr, myT = cy - 10 * dpr, myB = h - cy - 10 * dpr; let edge = false;
       if (u < -mx || u > mx || v < -myT || v > myB) { if (!clampEdge) return; const s = Math.min(mx / Math.abs(u || 1e-6), (v < 0 ? myT : myB) / Math.abs(v || 1e-6)); u *= s; v *= s; edge = true; }
       x.save(); x.translate(cx + u, cy + v); x.scale(dpr, dpr); draw(x, edge); x.restore();

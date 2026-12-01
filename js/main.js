@@ -26,6 +26,7 @@ import { CameraRig } from './camera.js';
 import { UI } from './ui.js';
 import { Weapons } from './weapons.js';
 import { Explosives } from './explosives.js';
+import { Destruct } from './destruct.js';
 import { Heli } from './heli.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
 function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
@@ -35,12 +36,12 @@ const V3 = THREE.Vector3;
 const pickWeighted = (list) => { const tot = list.reduce((s, [, w]) => s + w, 0); let r = Math.random() * tot; for (const [k, w] of list) { r -= w; if (r <= 0) return k; } return list[0][0]; };
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.9 }, uSat: { value: 1.12 }, uDesat: { value: 0 }, uFlash: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uContrast: { value: 1.06 } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.9 }, uSat: { value: 1.12 }, uDesat: { value: 0 }, uFlash: { value: 0 }, uFade: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uContrast: { value: 1.06 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uDesat, uFlash, uContrast; uniform vec3 uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uDesat, uFlash, uContrast, uFade; uniform vec3 uTint; varying vec2 vUv;
     void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb; float l = dot(col, vec3(0.299,0.587,0.114));
       col = mix(vec3(l), col, uSat); col = (col - 0.5) * uContrast + 0.5; col = mix(col, vec3(l) * uTint, uDesat);
-      vec2 d = vUv - 0.5; col *= 1.0 - dot(d, d) * uVig; col += uFlash; gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`,
+      vec2 d = vUv - 0.5; col *= 1.0 - dot(d, d) * uVig; col += uFlash; col *= uFade; gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`,
 };
 
 class Game {
@@ -81,12 +82,13 @@ class Game {
     this.wanted = new Wanted(this); this.missions = new Missions(this); this.pickups = new Pickups(this); this.stunts = new Stunts(this);
     this.rig = new CameraRig(this.camera, this); this.rig.setMode('menu'); this.rig.blend = 1;
     this.props.onBreak = (rec, speed) => this.onPropBreak(rec, speed);
-    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this);
+    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this);
     { const dl = this.world.specials.dealer; if (dl) { const c = new Character(this, { skin: 0xf1c27d, hair: 0x3b2a1a, shirt: 0xf2f2f2, sleeve: 0x22252b, pants: 0x22252b, shoes: 0x111111 }, dl.clerk[0], dl.clerk[1], Math.PI); c.store = dl; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
+    for (const st of this.world.specials.markets || []) { const c = new Character(this, { skin: 0xe0ac69, hair: 0x1b1b1b, shirt: 0xc1121f, sleeve: 0xc1121f, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.storeLight = new THREE.PointLight(0xfff0d8, 0, 20, 1.4); this.scene.add(this.storeLight);
     // player + a starter car
     const start = this.startSpot();
@@ -180,9 +182,9 @@ class Game {
   menuEnv(on) { if (on) { this.env.mode = 'fixed'; this.env.hours = 17.25; this.env.envTimer = 99; } else { this.env.setTimeMode(this.settings.time); if (this.settings.time === 'dynamic') this.env.hours = 10.2; } }
 
   startSpot() {
-    // the sidewalk next to a parking bay in Midtown, with a sports car waiting
+    // the sidewalk next to a parking bay in Westwould, with a sports car waiting
     const W = this.world; let best = W.parkingSlots[0], bd = 1e9;
-    for (const s of W.parkingSlots) { if (s.lot || Math.abs(Math.sin(s.yaw)) < 0.5) continue; const d = Math.hypot(s.x + 70, s.z + 299); if (d < bd) { bd = d; best = s; } }
+    for (const s of W.parkingSlots) { if (s.lot || Math.abs(Math.sin(s.yaw)) < 0.5) continue; const d = Math.hypot(s.x + 484, s.z + 330); if (d < bd) { bd = d; best = s; } } // (Westwould, a few blocks from the beach)
     const lx = Math.cos(best.yaw), lz = -Math.sin(best.yaw); // car's left
     let x = best.x + lx * 2.7, z = best.z + lz * 2.7; if (W.ground(x, z) < 0.1) { x = best.x - lx * 2.7; z = best.z - lz * 2.7; }
     return { x, z, yaw: best.yaw + Math.PI / 2, slot: best };
@@ -208,7 +210,7 @@ class Game {
       setTimeout(() => {
         this.ui.loading(false); this.hud.show(true); this.hud.shownCash = this.cash; this.state = 'play'; this.tutorial = this.save.tutDone ? 99 : 0; this.tutT = 0.5;
         this.applyTouchMode();
-        if (this.save.tutDone) this.hud.help(`Welcome back to ~y~San Altekz~w~. You have ~g~${fmtMoney(this.cash)}~w~.`, 4);
+        if (this.save.tutDone) this.hud.help(`Welcome back to ~y~Lost Angels~w~. You have ~g~${fmtMoney(this.cash)}~w~.`, 4);
       }, 900);
     }, 500);
   }
@@ -292,7 +294,7 @@ class Game {
   }
 
   // ======================= events =======================
-  onImpact(car, other, impulse, point, normal, kind, vn = 0, vt = 0) {
+  onImpact(car, other, impulse, point, normal, kind, vn = 0, vt = 0, col = null) {
     const p = point.clone(), n = normal.clone(); const now = this.t;
     const isPlayer = !!this.playerCar && (car === this.playerCar || other === this.playerCar); // (on foot, playerCar is null — and so is `other` for a wall)
     if (kind === 'prop') return;
@@ -304,6 +306,7 @@ class Game {
     }
     if (vn < 2.2) { if (vt > 5 && isPlayer && Math.random() < 0.4) { this.effects.sparksAt(p, 2, null, 3, 0.7); this.scraping = 1; } return; }
     if (now - car.lastHit < 0.12) return; car.lastHit = now;
+    if (kind === 'wall' && col && col.bld && vn > 8.5) this.destruct.wallHit(car, col, p, n, vn); // buildings give: hole, falling slab, debris, dust
     const hard = clamp(vn / 14, 0, 1.5);
     this.effects.sparksAt(p, Math.round(4 + vn * 1.6), n, 3 + vn * 0.4);
     if (vn > 7) this.effects.debris(p, Math.round(vn * 0.5), car.color, n, 2 + vn * 0.2);
@@ -345,7 +348,7 @@ class Game {
     const near = this.playerCar && Math.hypot(this.playerCar.pos.x - rec.x, this.playerCar.pos.z - rec.z) < 8;
     if (near) {
       this.rig.shake(0.15);
-      if (rec.pole) { this.stats.lights++; this.wanted.crime(10, this.wanted.stars === 0 ? 'A ~b~cop~w~ watched you flatten that streetlight!' : null, { type: 'vandal', x: rec.x, z: rec.z }); }
+      if (rec.pole) { this.stats.lights++; this.wanted.crime(rec.type === 'signal' ? 14 : 10, this.wanted.stars === 0 ? `A ~b~cop~w~ watched you flatten that ${rec.type === 'signal' ? 'traffic light' : 'streetlight'}!` : null, { type: 'vandal', x: rec.x, z: rec.z }); }
       else this.wanted.crime(rec.kind === 'hydrant' ? 4 : 1, null, { type: 'vandal', x: rec.x, z: rec.z });
     }
     void speed;
@@ -355,7 +358,7 @@ class Game {
     if (ch === this.player.char) { this.player.hurt((rel - 2.5) * 6.5, 'hit'); return; }
     if (car === this.playerCar && this.t - (car.shovedT || -9) > 1.5) {
       this.stats.knocked++; this.rig.shake(0.12);
-      this.wanted.crime(ch.cop ? 45 : 20, ch.cop ? 'You flattened a ~b~cop~w~. That is a lot of paperwork.' : 'Watch the sidewalk! The ~r~cops~w~ saw that.', { direct: ch.cop, type: 'hitped', x: ch.pos.x, z: ch.pos.z });
+      this.wanted.crime(ch.cop ? 45 : 20, ch.cop ? 'You flattened a ~b~cop~w~. That is a lot of paperwork.' : 'Watch the sidewalk! The ~r~cops~w~ saw that.', { direct: ch.cop, type: 'hitped', x: ch.pos.x, z: ch.pos.z, victim: ch }); // (on duty, running down a fleeing or armed suspect is police work)
       for (const h of this.peds.list) if (h !== ch && Math.hypot(h.pos.x - ch.pos.x, h.pos.z - ch.pos.z) < 18) { h.panic = 3; h.brain.flee = [h.pos.x - ch.pos.x, h.pos.z - ch.pos.z]; }
     }
   }
@@ -374,17 +377,35 @@ class Game {
     setTimeout(() => this.respawn('police', fee), 4300);
   }
   knockedOut(why) {
-    if (this.state !== 'play') return; this.state = 'ko'; this.cinematic = 'ko'; this.timeScale = 0.35; this.stats.ko++;
+    if (this.state !== 'play') return; this.leaveRoom(true); this.state = 'ko'; this.cinematic = 'ko'; this.timeScale = 0.35; this.stats.ko++;
     this.weapons.armor = 0; const fee = Math.min(this.cash, 100); this.hud.big('KNOCKED OUT', `Hospital bill: ~r~-${fmtMoney(fee)}`, 'ko', 4.4); this.audio.knockout(); this.missions.abort();
     if (this.player.char.state === 'walk' && !this.playerCar) this.player.char.knock(new V3(0, 2, 0), 0.4);
     void why; setTimeout(() => this.respawn('hospital', fee), 4300);
   }
+  // ---- going into a building through its door, and back out ----
+  enterRoom(door) {
+    if (this.indoor) return; if (this.wanted.stars > 0) { this.hud.help('The door is locked. Lose the ~r~cops~w~ first.', 2.5); this.audio.uiBack(); return; }
+    const room = this.world.roomFor(door.kind); if (!room) return; const ch = this.player.char;
+    this.indoor = { door, room }; ch.pos.set(room.spawn[0], this.world.ground(room.spawn[0], room.spawn[1]), room.spawn[1]); ch.vel.set(0, 0, 0); ch.yaw = room.spawn[2];
+    this.rig.yaw = room.spawn[2]; this.rig.pitch = 0.1; this.rig.blend = 1; this.setIndoorView(true);
+    this.hud.areaEl.textContent = door.name; this.hud.areaT = 3; this.fade = 0;
+  }
+  leaveRoom(quiet = false) {
+    if (!this.indoor) return; const { door } = this.indoor; this.indoor = null; this.setIndoorView(false);
+    if (quiet) return; const ch = this.player.char; ch.pos.set(door.x + door.nx * 0.4, this.world.ground(door.x + door.nx * 0.4, door.z + door.nz * 0.4), door.z + door.nz * 0.4); ch.vel.set(0, 0, 0); ch.yaw = Math.atan2(door.nx, door.nz);
+    this.rig.yaw = ch.yaw; this.rig.blend = 1; this.fade = 0;
+  }
+  setIndoorView(on) {
+    this.world.root.visible = !on; this.props.root.visible = !on; this.env.indoor = on;
+    for (const o of [this.env.sky, this.env.sea, this.env.clouds, this.env.stars, this.env.moon]) if (o) o.visible = !on;
+  }
   respawn(where, fee) {
+    this.leaveRoom(true);
     if (this.playerCar) { const c = this.playerCar; this.exitCar(true); this.removeCar(c); }
     this.addCash(-fee); this.wanted.clear(true); this.peds.clear(); for (const c of [...this.cars]) if (c.role === 'police') this.removeCar(c);
     const s = this.world.specials[where]; const ch = this.player.char; ch.state = 'walk'; ch.visible = true; ch.scale = 1; ch.pos.set(s.x, this.world.ground(s.x, s.z), s.z); ch.yaw = s.yaw; ch.vel.set(0, 0, 0); ch.dizzy = 0;
     this.player.health = 100; this.bustT = 0; this.carBustT = 0; this.cinematic = null; this.timeScale = 1; this.state = 'play'; this.rig.setMode('foot'); this.rig.blend = 1; this.rig.yaw = s.yaw;
-    this.hud.help(where === 'police' ? 'Released from ~b~San Altekz PD~w~. Try to keep a lower profile.' : 'Patched up at ~r~St. Altekz Hospital~w~. Walk it off.', 4); this.saveGame();
+    this.hud.help(where === 'police' ? 'Released from ~b~LAPD~w~ custody. Try to keep a lower profile.' : 'Patched up at ~r~Lost Angels General~w~. Walk it off.', 4); this.saveGame();
   }
 
   // ======================= helpers =======================
@@ -419,16 +440,19 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
     for (const car of this.cars) if (car.ai) car.ai.update(dt);
     this.physics(dt);
     // focus point
-    if (this.state === 'menu' || this.state === 'intro') this.focus.set(0, 0, 0);
+    if (this.state === 'menu' || this.state === 'intro') this.focus.set(-60, 0, -170);
+    else if (this.indoor) this.focus.set(this.indoor.door.x, this.indoor.door.y, this.indoor.door.z); // (the city keeps going round the door while you're inside)
     else if (this.playerCar) this.focus.copy(this.playerCar.pos); else this.focus.copy(this.player.char.state === 'walk' ? this.player.char.pos : this.player.char.drawPos);
     if (this.state !== 'intro') { this.peds.update(dt); this.population.update(dt); }
+    // wading out past the beach shelf: you can't swim
+    if (play && !this.playerCar && !this.indoor && this.player.char.state === 'walk' && this.player.char.pos.y < -1.7) { this.hud.help("You can't swim! The lifeguards fished you out.", 3.5); this.knockedOut('water'); }
     if (play || this.state === 'busted' || this.state === 'ko') { this.wanted.update(dt); this.missions.update(dt); this.pickups.update(dt); this.stunts.update(dt); this.police.update(dt); }
     this.showcase.update(dt);
     // bust checks
@@ -438,7 +462,7 @@ class Game {
       if (pinned) { this.carBustT += dt; if (this.carBustT > 1) this.hud.help(`~r~You're boxed in!~w~ Get moving! ${Math.max(0, 3.5 - this.carBustT).toFixed(1)}`, 0.2); if (this.carBustT > 3.5) this.busted(); } else this.carBustT = Math.max(0, this.carBustT - dt * 2);
     } else this.carBustT = 0;
     // world + lighting
-    this.world.update(dt); this.props.update(dt, this.world, this.focus);
+    this.world.update(dt); { const qk = { low: 0.62, medium: 0.8, high: 1, ultra: 1.15 }[this.settings.quality] || 1; this.props.qualityK = qk; this.props.cullFar = (this.playerCar && this.playerCar.isHeli ? 720 : 470) * qk; } this.props.update(dt, this.world, this.focus);
     this.env.update(dt, this.focus, this.settings);
     const night = this.env.night; if (Math.abs(night - this.night) > 0.004 || this.frameN < 3) { this.night = night; this.world.setNight(night); this.carFactory.setNight(night); }
     this.bloom.strength = 0.18 + night * 0.62; this.bloom.threshold = 3.2 - night * 2.25; this.bloom.radius = 0.5 + night * 0.25;
@@ -476,7 +500,8 @@ class Game {
       if (d < 5 && !c.greeted) { c.greeted = true; c.wave = 1.2; } if (d > 12) c.greeted = false;
       c.animate(dt); this.humans.draw(c); if (c.store.light) { const sd = Math.hypot(this.focus.x - c.store.x, this.focus.z - c.store.z); if (sd < nsd) { nsd = sd; nearStore = c.store; } }
     }
-    if (nearStore && nearStore.light) { this.storeLight.position.set(...nearStore.light); this.storeLight.intensity = nearStore === this.world.specials.dealer ? 60 : 28; this.storeLight.distance = nearStore === this.world.specials.dealer ? 34 : 20; } else this.storeLight.intensity = 0;
+    if (this.indoor) { const r = this.indoor.room; this.storeLight.position.set(...r.light); this.storeLight.intensity = r.kind === 'mansion' || r.kind === 'studio' ? 90 : 40; this.storeLight.distance = r.kind === 'studio' ? 40 : 28; }
+    else if (nearStore && nearStore.light) { const big = nearStore === this.world.specials.dealer || nearStore.market; this.storeLight.position.set(...nearStore.light); this.storeLight.intensity = big ? 60 : 28; this.storeLight.distance = big ? 34 : 20; } else this.storeLight.intensity = 0;
     this.weapons.postDraw(); this.humans.commit(dt); this.wheels.commit();
     this.effects.update(dt);
     // stats
@@ -551,7 +576,7 @@ class Game {
     this.tutT -= dt;
     if (this.tutorial < 99 && this.tutT <= 0) {
       const T = this.touch;
-      if (this.tutorial === 0) { this.hud.help(`Welcome to ~y~San Altekz~w~. That red ~y~${this.starter ? this.starter.type.name : 'car'}~w~ looks lonely. ${T ? 'Walk up to it with the left stick and tap [F]' : 'Walk up to it and press [F]'} to steal it.`, 7); this.tutorial = 1; this.tutT = 14; }
+      if (this.tutorial === 0) { this.hud.help(`Welcome to ~y~Lost Angels~w~. That red ~y~${this.starter ? this.starter.type.name : 'car'}~w~ looks lonely. ${T ? 'Walk up to it with the left stick and tap [F]' : 'Walk up to it and press [F]'} to steal it.`, 7); this.tutorial = 1; this.tutT = 14; }
       else if (this.tutorial === 1) { if (!this.playerCar) { this.hud.help(T ? 'Tap [F] next to any car to steal it.' : 'Press [F] next to any car to steal it.', 4); this.tutT = 14; } }
       else if (this.tutorial <= 6) {
         const tips = T ? ['Hold ~g~GAS~w~ and ~r~BRAKE~w~ on the right, steer with the arrows on the left. Slide your thumb between them. ~y~DRIFT~w~ slides the car.',
@@ -583,9 +608,10 @@ class Game {
       // grading: desaturate when busted / knocked out
       const busted = this.cinematic === 'busted' || this.cinematic === 'ko';
       this.grade.uniforms.uDesat.value = damp(this.grade.uniforms.uDesat.value, busted ? 0.85 : 0, 3, dt);
+      this.fade = Math.min(1, (this.fade ?? 1) + dt * 2.2); this.grade.uniforms.uFade.value = this.fade * this.fade;
       this.grade.uniforms.uTint.value.set(this.cinematic === 'ko' ? 1.15 : 0.85, this.cinematic === 'ko' ? 0.8 : 0.95, this.cinematic === 'ko' ? 0.8 : 1.15);
       this.grade.uniforms.uVig.value = this.state === 'menu' ? 1.3 : 0.9;
-      if (this.state !== 'loading') { if (this.state !== 'paused' && this.state !== 'shop') this.env.probeStep(this.focus); this.composer.render(); } // one reflection-probe face per rendered frame
+      if (this.state !== 'loading') { if (this.state !== 'paused' && this.state !== 'shop' && !this.indoor) this.env.probeStep(this.focus); this.composer.render(); } // one reflection-probe face per rendered frame
       this.saveT += dt; if (this.saveT > 15 && this.state === 'play') { this.saveT = 0; this.saveGame(); }
     } catch (e) { console.error(e); if (!this.errShown) { this.errShown = true; console.warn('frame error', e); } }
     this.input.endFrame();

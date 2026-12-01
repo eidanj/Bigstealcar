@@ -1,7 +1,7 @@
 // Big Steal Car — places with jobs: the Big Deal Autos dealership (display cars, buying, your garage) and the
-// San Altekz Police Department (sign up at the front desk, go on duty, answer 911 calls or patrol, arrest suspects).
+// Lost Angels Police Department (sign up at the front desk, go on duty, answer 911 calls or patrol, arrest suspects).
 import * as THREE from 'three';
-import { CAR_TYPES, DEALER_LIST, PAINT, POLICE_RANKS, HELI_ROUND } from './config.js';
+import { CAR_TYPES, DEALER_LIST, PAINT, POLICE_RANKS, HELI_ROUND, JOB_PAY } from './config.js';
 // a helipad on open ground near (x, z), painted the first time it's needed
 export function helipadNear(g, x, z, key) {
   const W = g.world; W.pads = W.pads || {}; if (W.pads[key]) return W.pads[key];
@@ -247,7 +247,7 @@ export class PoliceJob {
     this.nextT = this.mode === 'calls' ? 14 + Math.random() * 14 : 28 + Math.random() * 30;
     if (result === 'fail') { g.hud.big('SUSPECT GOT AWAY', c.title, 'failed', 3); g.audio.failed(); }
   }
-  payFor(base) { return Math.round(base * this.rank.pay / 5) * 5; }
+  payFor(base) { return Math.round(base * this.rank.pay * JOB_PAY / 5) * 5; } // (every job pays 1.5x its base rate)
   reward(base, title, sub) {
     const g = this.g; const was = this.rankIndex; const pay = this.payFor(base);
     g.addCash(pay); this.s.earned += pay; g.hud.stunt(title, sub, pay); g.audio.passed();
@@ -324,7 +324,7 @@ export class PoliceJob {
     // new calls / incidents
     if (!this.call) { this.nextT -= dt; if (this.nextT <= 0) { if (!this.startCall(this.pickType())) this.nextT = 3; } }
     // hostile troublemakers anywhere near an on-duty officer are fair game
-    for (const h of g.peds.list) if (h.naughty && !h.suspect && !h.cuffed && h.state !== 'seat' && ['fight', 'shootback', 'ambush'].includes(h.brain.mode) && Math.hypot(h.pos.x - pt.x, h.pos.z - pt.z) < 60) h.suspect = { title: 'Disorderly troublemaker', pay: 600, t: 0, near: true };
+    for (const h of g.peds.list) if (h.naughty && !h.suspect && !h.cuffed && h.state !== 'seat' && ['fight', 'shootback', 'ambush', 'flee'].includes(h.brain.mode) && Math.hypot(h.pos.x - pt.x, h.pos.z - pt.z) < 60) h.suspect = { title: h.brain.mode === 'flee' ? 'Fleeing suspect' : 'Disorderly troublemaker', pay: 600, t: 0, near: true }; // (running from the law counts too: knock them down, cuff them)
     const c = this.call;
     if (c) {
       c.t += dt;
@@ -408,6 +408,6 @@ export class PoliceJob {
     for (const h of this.g.peds.list) if (h.suspect && h.suspect !== c && !h.cuffed) out.push({ x: h.pos.x, z: h.pos.z, kind: 'hostile' });
     return out;
   }
-  dutyText() { return this.onDuty ? `SAPD · ${this.rank.name.toUpperCase()} · ${this.mode === 'calls' ? '911 CALLS' : 'PATROL'}` : ''; }
+  dutyText() { return this.onDuty ? `LAPD · ${this.rank.name.toUpperCase()} · ${this.mode === 'calls' ? '911 CALLS' : 'PATROL'}` : ''; }
 }
 export { CALLS, UNIFORM, SKIN };

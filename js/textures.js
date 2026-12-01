@@ -152,7 +152,7 @@ function litWindow(e, r, x0, y0, w, h) {
   if (r.chance(0.35)) { e.fillStyle = 'rgba(0,0,0,0.35)'; for (let y = y0 + 2; y < y0 + h; y += 5) e.fillRect(x0, y, w, 2); } // blinds
   if (r.chance(0.3)) { e.fillStyle = 'rgba(0,0,0,0.5)'; e.fillRect(x0 + w * r(), y0 + h * 0.4, w * 0.2, h * 0.6); } // silhouette of furniture
 }
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16); const r = ((n >> 16) & 255) * k, g = ((n >> 8) & 255) * k, b = (n & 255) * k; return `rgb(${r | 0},${g | 0},${b | 0})`; }
+function shade(hex, k) { if (hex.length === 4) hex = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3]; const n = parseInt(hex.slice(1), 16); const r = ((n >> 16) & 255) * k, g = ((n >> 8) & 255) * k, b = (n & 255) * k; return `rgb(${r | 0},${g | 0},${b | 0})`; }
 function rmFill(x, rough, metal) { x.fillStyle = `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`; }
 
 export function facade(style, seed = 1) {
@@ -236,6 +236,22 @@ export function facade(style, seed = 1) {
       litWindow(e, r, x0, y0, w, h);
     }
     tileW = 12; tileH = 12;
+  } else if (style === 'house') {
+    x.fillStyle = '#f1eee8'; x.fillRect(0, 0, N, N);
+    for (let y = 0; y < N; y += 11) { x.fillStyle = 'rgba(0,0,0,0.10)'; x.fillRect(0, y + 9, N, 2); x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(0, y, N, 1); } // lap boards
+    grime(); rmFill(m, 0.88, 0); m.fillRect(0, 0, N, N);
+    const cols = 2, rows = 2, bw = N / cols, fh = N / rows;
+    for (let fy = 0; fy < rows; fy++) for (let bx = 0; bx < cols; bx++) {
+      const w = 92, h = 120, x0 = bx * bw + (bw - w) / 2, y0 = fy * fh + 52;
+      x.fillStyle = '#ffffff'; x.fillRect(x0 - 8, y0 - 8, w + 16, h + 16);
+      const g = x.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, '#5b7186'); g.addColorStop(1, '#27323d'); x.fillStyle = g; x.fillRect(x0, y0, w, h);
+      x.fillStyle = '#ffffff'; x.fillRect(x0 + w / 2 - 3, y0, 6, h); x.fillRect(x0, y0 + h / 2 - 3, w, 6);
+      const sh = r.pick(['#2f4858', '#6b2737', '#33553c', '#3d3d3d', '#7a5c3a']); x.fillStyle = sh; x.fillRect(x0 - 40, y0 - 6, 28, h + 12); x.fillRect(x0 + w + 12, y0 - 6, 28, h + 12); // shutters
+      x.fillStyle = '#e6e1d8'; x.fillRect(x0 - 12, y0 + h + 8, w + 24, 8); // sill
+      rmFill(m, 0.1, 0.5); m.fillRect(x0, y0, w, h);
+      litWindow(e, r, x0, y0, w, h);
+    }
+    tileW = 8; tileH = 6;
   } else if (style === 'warehouse') {
     for (let i = 0; i < N; i += 8) { x.fillStyle = (i / 8) % 2 ? '#8b939c' : '#a5adb5'; x.fillRect(i, 0, 8, N); }
     grime(); rmFill(m, 0.5, 0.65); m.fillRect(0, 0, N, N);
@@ -394,7 +410,7 @@ export function truckBox() {
 
 export function plate() {
   const [c, x] = cv(256, 128); x.fillStyle = '#f5f5f0'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#1d3557'; x.lineWidth = 8; x.strokeRect(4, 4, 248, 120);
-  x.fillStyle = '#c1121f'; x.font = 'bold 22px Arial'; x.textAlign = 'center'; x.fillText('San Altekz', 128, 32);
+  x.fillStyle = '#c1121f'; x.font = 'bold 22px Arial'; x.textAlign = 'center'; x.fillText('Lost Angels', 128, 32);
   x.fillStyle = '#1d3557'; x.font = 'bold 60px Arial'; const r = Math.random; const s = 'ABCDEFGHJKLMNPRSTUVWXYZ';
   x.fillText(`${(r() * 9 + 1) | 0}${s[(r() * s.length) | 0]}${s[(r() * s.length) | 0]}${s[(r() * s.length) | 0]}${(r() * 900 + 100) | 0}`, 128, 96);
   return tex(c, { repeat: false });
@@ -576,4 +592,117 @@ export function ceilingPanels() {
   const [c, x] = cv(256, 256); x.fillStyle = '#5a5a5e'; x.fillRect(0, 0, 256, 256);
   x.fillStyle = '#fff8e6'; x.fillRect(24, 24, 208, 70); x.fillRect(24, 162, 208, 70);
   return tex(c);
+}
+
+// ---------- Lost Angels: shop atlas, planks, grocery shelves ----------
+// 30 different shopfronts on one texture (6 x 5 cells): every shop has its own name, colours, sign style and
+// window design, so no two neighbouring shops look alike. Each cell remembers where its door is (doorU 0..1).
+export const SHOP_NAMES = [
+  ['TACO TOWN', '#f4a261', '#3d1f0f'], ['NOODLE KING', '#c1121f', '#fff'], ['BEAN THERE', '#5e3023', '#f3e9dc'], ['DONUT WORRY', '#ff70a6', '#fff'],
+  ['ZIP PHONES', '#3a0ca3', '#fff'], ['FRESH THREADS', '#111', '#f1f1f1'], ['GLAM NAILS', '#e5989b', '#fff'], ['SHARP CUTS', '#1d3557', '#e63946'],
+  ['BOOKWORM', '#264653', '#e9c46a'], ['PAWN DEALS', '#2b2d42', '#ffd166'], ['VINYL VAULT', '#0b0b0b', '#ff006e'], ['PET PALACE', '#2a9d8f', '#fff'],
+  ['FLOWER POWER', '#80b918', '#fff'], ['SURF SHACK', '#00b4d8', '#fff'], ['INK & IRON', '#212121', '#bdbdbd'], ['GYM RATS', '#111', '#ff4d6d'],
+  ['ICE DREAM', '#a2d2ff', '#023047'], ['SUSHI GO-GO', '#d62828', '#fff'], ['BAKE MY DAY', '#dda15e', '#283618'], ['JUICE BOX', '#ff9f1c', '#fff'],
+  ['CLOUD 9 GAMES', '#7209b7', '#4cc9f0'], ['SMOKEHOUSE BBQ', '#6a040f', '#ffba08'], ['DEALZ 99¢', '#ffbe0b', '#d00000'], ['CORNER PHARMACY', '#fff', '#2a9d8f'],
+  ['TOYS 4 ALL', '#3a86ff', '#ffbe0b'], ['OPTICS & CO', '#e9ecef', '#212529'], ['COMIC KINGDOM', '#ffd60a', '#1d3557'], ['K-BBQ HOUSE', '#9d0208', '#fff'],
+  ['LAUNDROMAT', '#48cae4', '#023047'], ['THRIFT LIFE', '#606c38', '#fefae0'],
+];
+export function shopAtlas() {
+  const CW = 320, CH = 120, COLS = 6, ROWS = 5, W = CW * COLS, H = CH * ROWS; const r = rng(4242);
+  const [c, x] = cv(W, H), [ec, e] = cv(W, H), [mc, m] = cv(W, H);
+  e.fillStyle = '#000'; e.fillRect(0, 0, W, H); const cells = [];
+  const glass = (gx, gy, w, h, tint = '#1f2730') => { const g = x.createLinearGradient(0, gy, 0, gy + h); g.addColorStop(0, shade(tint, 1.35)); g.addColorStop(1, tint); x.fillStyle = g; x.fillRect(gx, gy, w, h); x.fillStyle = 'rgba(255,255,255,0.10)'; x.beginPath(); x.moveTo(gx, gy + h); x.lineTo(gx + w * 0.35, gy); x.lineTo(gx + w * 0.5, gy); x.lineTo(gx + w * 0.15, gy + h); x.fill(); rmFill(m, 0.05, 0.6); m.fillRect(gx, gy, w, h); };
+  const glow = (gx, gy, w, h, col = '#ffe2b0') => { const g = e.createLinearGradient(0, gy, 0, gy + h); g.addColorStop(0, col); g.addColorStop(1, shade(col, 0.5)); e.fillStyle = g; e.fillRect(gx, gy, w, h); };
+  const goods = (gx, gy, w, h, n) => { for (let k = 0; k < n; k++) { x.fillStyle = `hsl(${r() * 360},${40 + r() * 40}%,${35 + r() * 30}%)`; const bw = 6 + r() * 14, bh = 6 + r() * 16; x.fillRect(gx + 3 + r() * (w - bw - 6), gy + h - bh - 2 - r() * h * 0.4, bw, bh); } };
+  for (let k = 0; k < COLS * ROWS; k++) {
+    const ox = (k % COLS) * CW, oy = Math.floor(k / COLS) * CH; const [name, bg, fg] = SHOP_NAMES[k % SHOP_NAMES.length]; const style = k % 10;
+    const wall = r.pick(['#d7d2c8', '#cfc6b8', '#e6e2da', '#b9b2a8', '#8f8a84', '#a3593b', '#e9dfcf']);
+    x.fillStyle = wall; x.fillRect(ox, oy, CW, CH); rmFill(m, 0.85, 0); m.fillRect(ox, oy, CW, CH);
+    if (wall === '#a3593b') for (let y = oy; y < oy + CH; y += 6) for (let bx = ox + ((y / 6) % 2) * 6; bx < ox + CW; bx += 12) { x.fillStyle = `rgb(${150 + r() * 30},${70 + r() * 20},${50 + r() * 15})`; x.fillRect(bx, y, 11, 5); }
+    // sign: band, boxed, or neon letters on the wall
+    const signStyle = r.int ? r.int(0, 2) : Math.floor(r() * 3); const fs = name.length > 11 ? 17 : 21;
+    x.font = `bold ${fs}px Arial Black, Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; e.font = x.font; e.textAlign = 'center'; e.textBaseline = 'middle';
+    if (signStyle === 0) { x.fillStyle = bg; x.fillRect(ox, oy + 4, CW, 24); e.fillStyle = shade(bg, 0.6); e.fillRect(ox, oy + 4, CW, 24); x.fillStyle = fg; x.fillText(name, ox + CW / 2, oy + 17); e.fillStyle = fg; e.fillText(name, ox + CW / 2, oy + 17); }
+    else if (signStyle === 1) { const tw = Math.min(CW - 20, x.measureText(name).width + 24); x.fillStyle = bg; x.fillRect(ox + (CW - tw) / 2, oy + 3, tw, 26); x.strokeStyle = fg; x.lineWidth = 2; x.strokeRect(ox + (CW - tw) / 2 + 3, oy + 6, tw - 6, 20); x.fillStyle = fg; x.fillText(name, ox + CW / 2, oy + 16); e.fillStyle = shade(bg, 0.8); e.fillRect(ox + (CW - tw) / 2, oy + 3, tw, 26); e.fillStyle = fg; e.fillText(name, ox + CW / 2, oy + 16); }
+    else { x.fillStyle = shade(wall, 0.5); x.fillText(name, ox + CW / 2 + 1, oy + 18); const nc = r.pick(['#ff4fd8', '#4cc9f0', '#ffd60a', '#80ffdb', '#ff5d5d']); x.fillStyle = nc; x.fillText(name, ox + CW / 2, oy + 17); e.fillStyle = nc; e.fillText(name, ox + CW / 2, oy + 17); }
+    // awning (striped, plain or none)
+    const aw = r(); if (aw < 0.6) { const a1 = r.pick(['#c1121f', '#2a9d8f', '#1d3557', '#ffb703', '#6a994e', '#3a0ca3', bg]); for (let sx = ox; sx < ox + CW; sx += 16) { x.fillStyle = aw < 0.3 && ((sx - ox) / 16) % 2 ? '#f5f5f0' : a1; x.fillRect(sx, oy + 30, 16, 9); } for (let sx = ox; sx < ox + CW; sx += 16) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.beginPath(); x.arc(sx + 8, oy + 39, 8, 0, Math.PI); x.fill(); } }
+    // door position and window layout differ per style
+    const doorAt = [0.5, 0.15, 0.85, 0.5, 0.2, 0.8, 0.5, 0.12, 0.88, 0.5][style]; const dw = 34, dx0 = ox + CW * doorAt - dw / 2, dy0 = oy + 50;
+    const wy = oy + 48, wh = CH - 48 - 8;
+    const spans = [[ox + 8, dx0 - 6], [dx0 + dw + 6, ox + CW - 8]].filter(([a, b]) => b - a > 20);
+    for (const [a, b] of spans) {
+      const w = b - a;
+      if (style === 0) { glass(a, wy, w, wh); goods(a, wy, w, wh, 8); glow(a, wy, w, wh); x.fillStyle = '#8d9399'; x.fillRect(a - 2, wy - 2, w + 4, 3); x.fillRect(a - 2, wy + wh - 1, w + 4, 3); }
+      else if (style === 1) { glass(a, wy, w, wh, '#2a2f26'); glow(a, wy, w, wh, '#fff3c4'); x.fillStyle = '#e9e4d8'; for (let gx = a; gx <= b; gx += 18) x.fillRect(gx - 1, wy, 3, wh); for (let gy = wy; gy <= wy + wh; gy += 16) x.fillRect(a, gy - 1, w, 3); }
+      else if (style === 2) { const n = Math.max(1, Math.floor(w / 46)); const ww = (w - (n - 1) * 8) / n; for (let q = 0; q < n; q++) { const gx = a + q * (ww + 8); x.fillStyle = '#efe9dc'; x.fillRect(gx - 3, wy - 3, ww + 6, wh + 6); x.save(); x.beginPath(); x.rect(gx, wy + ww * 0.45, ww, wh - ww * 0.45); x.arc(gx + ww / 2, wy + ww * 0.45 + 1, ww / 2, Math.PI, 0); x.clip(); glass(gx, wy, ww, wh, '#3b2a20'); goods(gx, wy, ww, wh, 3); x.restore(); e.save(); e.beginPath(); e.rect(gx, wy + ww * 0.45, ww, wh - ww * 0.45); e.arc(gx + ww / 2, wy + ww * 0.45 + 1, ww / 2, Math.PI, 0); e.clip(); glow(gx, wy, ww, wh, '#ffd8a0'); e.restore(); } }
+      else if (style === 3) { glass(a, wy, w, wh, '#d9e4ea'); glow(a, wy, w, wh, '#ffffff'); for (let q = 0; q < Math.floor(w / 30); q++) { const mx = a + 14 + q * 30; x.fillStyle = r.pick(['#222', '#8a1538', '#1d3a6e', '#e9c46a']); x.fillRect(mx - 6, wy + 20, 12, wh - 26); x.beginPath(); x.arc(mx, wy + 14, 6, 0, 7); x.fillStyle = '#c9b8a6'; x.fill(); } }
+      else if (style === 4) { x.fillStyle = '#9aa1a8'; x.fillRect(a, wy, w, wh); for (let gy = wy; gy < wy + wh; gy += 5) { x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(a, gy, w, 1); } glass(a + w * 0.3, wy + 8, w * 0.4, wh * 0.45); glow(a + w * 0.3, wy + 8, w * 0.4, wh * 0.45, '#ffcf70'); x.fillStyle = '#c1121f'; x.font = 'bold 11px Arial'; x.fillText('OPEN', a + w / 2, wy + wh * 0.68); }
+      else if (style === 5) { x.fillStyle = shade(wall, 0.8); x.fillRect(a, wy - 4, w, wh + 4); glass(a + 6, wy + 4, w - 12, wh - 12, '#2c3e50'); goods(a + 6, wy + 4, w - 12, wh - 12, 6); glow(a + 6, wy + 4, w - 12, wh - 12); x.fillStyle = shade(wall, 0.6); x.fillRect(a, wy + wh - 8, w, 8); }
+      else if (style === 6) { glass(a, wy, w, wh, '#120d1a'); const nc = r.pick(['#ff4fd8', '#4cc9f0', '#80ffdb']); e.strokeStyle = nc; x.strokeStyle = nc; e.lineWidth = x.lineWidth = 3; x.strokeRect(a + 6, wy + 6, w - 12, wh - 12); e.strokeRect(a + 6, wy + 6, w - 12, wh - 12); e.fillStyle = shade(nc, 0.25); e.fillRect(a, wy, w, wh); }
+      else if (style === 7) { glass(a, wy, w, wh); glow(a, wy, w, wh, '#e8f4ff'); for (let q = 0; q < 6; q++) { x.fillStyle = r.pick(['#ffd60a', '#ef476f', '#06d6a0', '#118ab2', '#fff']); x.fillRect(a + r() * (w - 22), wy + r() * (wh - 26), 18 + r() * 10, 20 + r() * 8); } }
+      else if (style === 8) { for (let gx = a; gx + 24 <= b; gx += 32) { x.fillStyle = '#efe9dc'; x.fillRect(gx - 2, wy + 6, 28, 28); glass(gx, wy + 8, 24, 24); glow(gx, wy + 8, 24, 24); } x.fillStyle = '#d00000'; x.fillRect(a, wy + wh - 18, 6, 18); x.fillStyle = '#fff'; x.fillRect(a + 2, wy + wh - 18, 2, 18); }
+      else { glass(a, wy, w, wh, '#0b0f14'); x.fillStyle = 'rgba(120,200,255,0.25)'; x.fillRect(a, wy + wh * 0.4, w, 2); e.fillStyle = '#0a2236'; e.fillRect(a, wy, w, wh); x.fillStyle = fg === '#fff' ? bg : fg; x.font = 'bold 14px Arial'; x.fillText(name.split(' ')[0], a + w / 2, wy + wh / 2); }
+    }
+    // the door
+    x.fillStyle = '#2f2622'; x.fillRect(dx0 - 3, dy0 - 3, dw + 6, CH - (dy0 - oy) + 3); glass(dx0 + 3, dy0 + 3, dw - 6, CH - (dy0 - oy) - 12, '#28323c'); glow(dx0 + 3, dy0 + 3, dw - 6, CH - (dy0 - oy) - 12);
+    x.fillStyle = '#c8a24a'; x.fillRect(dx0 + dw - 9, oy + 82, 3, 10);
+    cells.push({ u0: ox / W, u1: (ox + CW) / W, v0: 1 - (oy + CH) / H, v1: 1 - oy / H, doorU: doorAt, name });
+  }
+  const t = { map: tex(c, { repeat: false }), emissiveMap: tex(ec, { repeat: false }), rm: tex(mc, { color: false, repeat: false }), normalMap: reliefFrom(x, m, W, H, 1.6), cells };
+  t.normalMap.wrapS = t.normalMap.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+export function planks() {
+  const W = 256, H = 256; const r = rng(77); const [c, x] = cv(W, H);
+  for (let y = 0; y < H; y += 32) { const v = r(); x.fillStyle = `rgb(${128 + v * 30},${92 + v * 20},${62 + v * 12})`; x.fillRect(0, y, W, 32); for (let k = 0; k < 40; k++) { x.fillStyle = `rgba(60,40,20,${0.05 + r() * 0.1})`; x.fillRect(r() * W, y + r() * 32, 20 + r() * 60, 1); } x.fillStyle = 'rgba(30,20,10,0.6)'; x.fillRect(0, y, W, 2); const j = r() * W; x.fillRect(j, y, 2, 32); }
+  return tex(c);
+}
+// rows of colourful packets, cans and bottles on a supermarket shelf (one shelf face, 4 shelves)
+export function groceries(seed = 1) {
+  const W = 512, H = 256; const r = rng(seed * 13 + 5); const [c, x] = cv(W, H);
+  x.fillStyle = '#e8e8e4'; x.fillRect(0, 0, W, H);
+  for (let s = 0; s < 4; s++) {
+    const y1 = (s + 1) * 64 - 8; x.fillStyle = '#b8bcc2'; x.fillRect(0, y1, W, 8); x.fillStyle = '#ffd60a'; x.fillRect(0, y1 + 2, W, 3);
+    let px = 2; while (px < W - 4) { const kind = r(); const w = kind < 0.4 ? 14 + r() * 10 : kind < 0.7 ? 10 : 18 + r() * 12; const h = kind < 0.4 ? 30 + r() * 20 : kind < 0.7 ? 22 : 40 + r() * 12; const hue = r() * 360; const n = 2 + Math.floor(r() * 4);
+      for (let q = 0; q < n && px < W - 4; q++) { x.fillStyle = `hsl(${hue},${55 + r() * 30}%,${40 + r() * 25}%)`; if (kind >= 0.4 && kind < 0.7) { x.fillRect(px, y1 - h, w, h); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(px, y1 - h + 6, w, 4); } else { x.fillRect(px, y1 - h, w, h); x.fillStyle = 'rgba(255,255,255,0.75)'; x.fillRect(px + 2, y1 - h * 0.65, w - 4, h * 0.3); } px += w + 1; } px += 3; }
+  }
+  return tex(c);
+}
+
+// ---------- Lost Angels Metro ----------
+// ballast with sleepers and the two running rails' shadows (u across the track, v along it: one sleeper per tile)
+export function trackbed() {
+  const W = 256, H = 64; const r = rng(31); const [c, x] = cv(W, H);
+  x.fillStyle = '#6e6a64'; x.fillRect(0, 0, W, H);
+  for (let k = 0; k < 900; k++) { const v = 70 + r() * 70; x.fillStyle = `rgb(${v},${v - 4},${v - 10})`; x.fillRect(r() * W, r() * H, 2 + r() * 3, 2 + r() * 3); }
+  x.fillStyle = '#4a3a2c'; x.fillRect(W * 0.12, H * 0.3, W * 0.76, H * 0.4); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(W * 0.12, H * 0.66, W * 0.76, H * 0.04);
+  for (const u of [0.31, 0.69]) { x.fillStyle = '#3a3a3c'; x.fillRect(W * u - 5, 0, 10, H); x.fillStyle = '#8f9196'; x.fillRect(W * u - 2, 0, 4, H); }
+  x.fillStyle = '#d9b526'; x.fillRect(W * 0.9, 0, 9, H); // third rail cover
+  return tex(c);
+}
+// a metro car side: stainless body, window band, two double doors, red/orange stripe, logo and car number
+export function trainSide(seed = 1) {
+  const W = 1024, H = 256; const [c, x] = cv(W, H), [ec, e] = cv(W, H);
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#e9ecef'); g.addColorStop(0.5, '#c7ccd2'); g.addColorStop(1, '#9aa1a9'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  for (let y = 150; y < H; y += 6) { x.fillStyle = 'rgba(0,0,0,0.06)'; x.fillRect(0, y, W, 2); } // fluting
+  e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
+  x.fillStyle = '#d62828'; x.fillRect(0, 168, W, 14); x.fillStyle = '#f77f00'; x.fillRect(0, 184, W, 7);
+  const doors = [0.27, 0.73]; const dw = 92;
+  // window band
+  for (let wx = 20; wx < W - 20; wx += 74) { if (doors.some((d) => Math.abs(wx + 30 - d * W) < dw / 2 + 34)) continue; x.fillStyle = '#1b222b'; x.fillRect(wx, 46, 60, 84); x.fillStyle = 'rgba(160,190,220,0.25)'; x.fillRect(wx + 4, 50, 22, 76); e.fillStyle = '#fff1c9'; e.fillRect(wx + 2, 48, 56, 80); }
+  for (const d of doors) { const dx = d * W - dw / 2; x.fillStyle = '#5c636b'; x.fillRect(dx - 4, 20, dw + 8, 218); x.fillStyle = '#b8bec5'; x.fillRect(dx, 24, dw, 210); x.fillStyle = '#1b222b'; x.fillRect(dx + 8, 46, dw / 2 - 12, 96); x.fillRect(dx + dw / 2 + 4, 46, dw / 2 - 12, 96); x.fillStyle = '#3a3f45'; x.fillRect(dx + dw / 2 - 1, 24, 2, 210); e.fillStyle = '#fff1c9'; e.fillRect(dx + 8, 46, dw / 2 - 12, 96); e.fillRect(dx + dw / 2 + 4, 46, dw / 2 - 12, 96); }
+  x.font = 'bold 30px Arial Black, Arial'; x.fillStyle = '#d62828'; x.fillText('LA METRO', W * 0.42, 152); x.font = 'bold 16px Arial'; x.fillStyle = '#333'; x.fillText(String(1200 + seed * 7), W * 0.9, 152);
+  return { map: tex(c, { repeat: false }), emissiveMap: tex(ec, { repeat: false }) };
+}
+// the end of a car: the cab windscreen with headlights (cab) or a plain gangway end
+export function trainEnd(cab) {
+  const W = 256, H = 256; const [c, x] = cv(W, H), [ec, e] = cv(W, H); e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
+  x.fillStyle = '#c7ccd2'; x.fillRect(0, 0, W, H);
+  if (cab) {
+    x.fillStyle = '#d62828'; x.fillRect(0, 150, W, 26); x.fillStyle = '#121820'; x.beginPath(); x.moveTo(20, 30); x.lineTo(236, 30); x.lineTo(226, 130); x.lineTo(30, 130); x.closePath(); x.fill();
+    x.fillStyle = 'rgba(160,190,220,0.3)'; x.fillRect(40, 38, 60, 84);
+    for (const hx of [44, 212]) { x.fillStyle = '#f5f5f0'; x.beginPath(); x.arc(hx, 200, 13, 0, 7); x.fill(); e.fillStyle = '#ffffff'; e.beginPath(); e.arc(hx, 200, 13, 0, 7); e.fill(); }
+    x.fillStyle = '#111'; x.fillRect(88, 6, 80, 20); x.fillStyle = '#ffb703'; x.font = 'bold 14px Arial'; x.textAlign = 'center'; x.fillText('LOOP', 128, 21); e.fillStyle = '#ffb703'; e.font = x.font; e.textAlign = 'center'; e.fillText('LOOP', 128, 21);
+  } else { x.fillStyle = '#4a4f55'; x.fillRect(70, 20, 116, 236); x.fillStyle = '#2b2f33'; x.fillRect(80, 30, 96, 226); }
+  return { map: tex(c, { repeat: false }), emissiveMap: tex(ec, { repeat: false }) };
 }
