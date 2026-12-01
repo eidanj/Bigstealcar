@@ -333,7 +333,7 @@ export class Vehicle {
     }
     this.updateLamps(dt); this.extraFx(dt);
     if (this.model.barR) {
-      if (this.siren) { this.sirenT += dt; const ph = Math.floor(this.sirenT * 7) % 4; this.model.barR.color.setRGB(ph < 2 ? 5 : 0.2, 0, 0); this.model.barB.color.setRGB(0, 0.1, ph >= 2 ? 6 : 0.25); }
+      if (this.siren) { this.sirenT += dt; const ph = Math.floor(this.sirenT * 7) % 4; this.model.barR.color.setRGB(ph < 2 ? 5 : 0.2, 0, 0); if (this.type.livery === 'medic') { const w = ph >= 2 ? 5 : 0.3; this.model.barB.color.setRGB(w, w, w); } else this.model.barB.color.setRGB(0, 0.1, ph >= 2 ? 6 : 0.25); } // (an ambulance flashes red and white)
       else { this.model.barR.color.setRGB(0.25, 0, 0); this.model.barB.color.setRGB(0, 0, 0.3); }
     }
   }

@@ -362,6 +362,12 @@ export function carSide(type, livery) {
     x.fillStyle = '#16181c'; x.font = `bold ${Math.round(H * 0.15)}px Arial Black, Arial`; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('POLICE', (U(-1.25) + U(1.05)) / 2, Vp(0.78));
   }
+  if (livery === 'medic') { // ambulance: red and orange bands, AMBULANCE, a blue star of life
+    x.fillStyle = '#c1121f'; x.fillRect(0, Vp(0.86), W, 18); x.fillStyle = '#f77f00'; x.fillRect(0, Vp(0.66), W, 9);
+    x.fillStyle = '#c1121f'; x.font = `bold ${Math.round(H * 0.13)}px Arial Black, Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('AMBULANCE', W * 0.42, Vp(1.25));
+    const sx = W * 0.8, sy = Vp(1.3), r = H * 0.1; x.fillStyle = '#1d4ed8'; for (let k = 0; k < 3; k++) { x.save(); x.translate(sx, sy); x.rotate(k * Math.PI / 3); x.fillRect(-r * 0.32, -r, r * 0.64, r * 2); x.restore(); }
+    x.fillStyle = '#fff'; x.fillRect(sx - 2, sy - r * 0.7, 4, r * 1.4);
+  }
   if (livery === 'taxi') {
     const y0 = Vp(0.72); for (let i = 0; i < 40; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f2b705'; x.fillRect(U(-1.6) + i * 16, y0 + j * 12, 16, 12); }
     x.fillStyle = '#111'; x.font = `bold ${Math.round(H * 0.11)}px Arial Black, Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('TAXI', U(0.0), Vp(0.88));

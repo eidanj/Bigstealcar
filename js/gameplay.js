@@ -21,6 +21,7 @@ export class Wanted {
   crime(amount, why, o = {}) {
     if (amount <= 0) return; const g = this.game; if (g.state !== 'play') return;
     if (g.police && g.police.excuse(amount, why, o)) return;
+    if (g.medic && g.medic.excuse(amount, why, o)) return; // (hospital workers on shift: explosions don't bring the police either)
     const f = g.playerTarget(); const x = o.x ?? f.x, z = o.z ?? f.z;
     if (o.direct || (this.stars > 0 && this.seen) || this.policeSee(x, z)) { this.addHeat(amount, why, true); return; }
     // a call already in progress nearby just gets a longer story

@@ -1055,6 +1055,19 @@ export class World {
       for (const d of displays) { const ty = CAR_TYPES[d.type]; this.boxCollider(d.x - ty.W / 2, d.x + ty.W / 2, d.z - ty.L / 2, d.z + ty.L / 2, 0, CURB + ty.H, true); }
       Object.assign(this.specials.police, { desk: [cx, z0 - 1.3], unitBay: bays[0], unitBays: [bays[0], bays[3], bays[5]], displays });
     }
+    if (kind === 'hospital') { // emergency entrance with the EMS desk, ambulance bays, and a helipad round the back
+      this.ensureStoreMats();
+      const dm = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.8), this.storeMat.dark); dm.position.set(cx, CURB + 1.4, z0 - 0.03); dm.rotation.y = Math.PI; this.root.add(dm);
+      this.gb.metal.box(cx - 2.25, cx - 2.1, CURB, CURB + 2.95, z0 - 0.15, z0, [1, 1, 1]); this.gb.metal.box(cx + 2.1, cx + 2.25, CURB, CURB + 2.95, z0 - 0.15, z0, [1, 1, 1]); this.gb.metal.box(cx - 2.25, cx + 2.25, CURB + 2.8, CURB + 2.95, z0 - 0.15, z0, [1, 1, 1]);
+      this.props.sign('EMERGENCY · JOIN EMS', cx, CURB + 3.45, z0 - 0.3, Math.PI, 5.2, 0.55, { bg: '#c1121f', fg: '#ffffff', size: 56 });
+      const bays = [cx + 12.5, cx + 17.5, cx + 22.5, cx - 12.5, cx - 17.5, cx - 22.5].map((x) => ({ x, z: z0 - 5.2, yaw: Math.PI }));
+      for (const bb of bays) for (const e of [-1.6, 1.6]) this.gb.props.box(bb.x + e - 0.06, bb.x + e + 0.06, CURB + 0.006, CURB + 0.012, bb.z - 2.8, bb.z + 2.8, [0.95, 0.85, 0.2]);
+      const displays = [{ type: 'ambulance', x: bays[2].x, z: bays[2].z, yaw: Math.PI }, { type: 'ambulance', x: bays[4].x, z: bays[4].z, yaw: Math.PI }];
+      for (const d of displays) { const ty = CAR_TYPES.van; this.boxCollider(d.x - ty.W / 2, d.x + ty.W / 2, d.z - ty.L / 2, d.z + ty.L / 2, 0, CURB + ty.H, true); }
+      const pad = { x: cx + 19, z: cz + 19.5, yaw: 0 }; this.helipad(pad.x, CURB, pad.z, 7); this.pads = this.pads || {}; this.pads.hospital = pad;
+      Object.assign(this.specials.hospital, { desk: [cx, z0 - 1.3], er: [cx, z0 - 7], unitBay: bays[0], unitBays: [bays[0], bays[3], bays[1]], displays, pad });
+      return [[x0, z1 + 1, cx + 8, cz + LOT]];
+    }
     return [[x0, z1 + 1, x1, cz + LOT]];
   }
 

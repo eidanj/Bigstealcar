@@ -19,7 +19,7 @@ const V3 = THREE.Vector3;
 // Real car models parked as static props (no physics) on the dealership lot, in the showroom on turntables and in
 // the police station forecourt. They only exist while you're nearby.
 export class Showcase {
-  constructor(game) { this.g = game; this.sets = []; for (const k of ['dealer', 'police']) { const s = game.world.specials[k]; if (s && s.displays) this.sets.push({ s, cars: null }); } this.t = 0; }
+  constructor(game) { this.g = game; this.sets = []; for (const k of ['dealer', 'police', 'hospital']) { const s = game.world.specials[k]; if (s && s.displays) this.sets.push({ s, cars: null }); } this.t = 0; }
   update(dt) {
     const g = this.g, f = g.focus; this.t += dt;
     for (const set of this.sets) {
@@ -42,7 +42,7 @@ export class Showcase {
 // a parking spot that's empty or only holds strays (random parked cars, traffic), which get cleared out of the way.
 // Never one with a car the player owns, bought or was just driving: those are left alone and the next spot is tried.
 export const REPAIR = 200; // flat price to fix a totaled car you bought
-function claimSpot(g, spots, r = 4) {
+export function claimSpot(g, spots, r = 4) {
   const yours = (c) => c === g.playerCar || c === g.lastCar || c.owned || c.personal || c.keep;
   for (const s of spots) {
     if (!s) continue; const here = g.cars.filter((c) => Math.hypot(c.pos.x - s.x, c.pos.z - s.z) < r);
@@ -145,7 +145,7 @@ export class PoliceJob {
   }
   resign() { if (this.onDuty) this.offDuty(true); this.s.joined = false; this.g.saveGame(); }
   goOnDuty(mode) {
-    const g = this.g; if (!this.s.joined) return 'Join the force first.'; if (g.wanted.stars > 0) return 'Not while you\'re wanted.';
+    const g = this.g; if (!this.s.joined) return 'Join the force first.'; if (g.wanted.stars > 0) return 'Not while you\'re wanted.'; if (g.medic && g.medic.onDuty) g.medic.offDuty(true);
     this.mode = mode; if (this.onDuty) { this.endCall(null); this.nextT = 4; return 'ok'; }
     this.onDuty = true; this.strikes = 0; this.nextT = mode === 'calls' ? 6 : 20; this.payT = 45; this.patrolDist = 0; this.lastPos.copy(g.focus);
     // uniform + service pistol

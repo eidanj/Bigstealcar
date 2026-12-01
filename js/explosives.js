@@ -227,6 +227,7 @@ export class Explosives {
       else if (ch.brain && !ch.naughty && ch.brain.mode !== 'surrender') { ch.panic = 6; ch.brain.flee = [dx, dz]; }
       if (byPlayer) { if (ch.cop) copHit++; else if (ch.naughty) g.peds.provoked && g.peds.provoked(ch, false); else { civHit++; civ = ch; } }
       if (byPlayer && (ch.cop || !ch.naughty)) g.stats.knocked += ch.health <= 0 ? 1 : 0;
+      if (!ch.cop && !ch.naughty && f > 0.12 && g.medic && g.medic.onDuty) g.medic.report(ch, 'Caught in an explosion'); // (an EMS shift's next call)
     }
     // the player, if they're standing too close to their own handiwork
     if (!g.playerCar && g.state === 'play') {

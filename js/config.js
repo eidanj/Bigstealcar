@@ -160,6 +160,7 @@ export const CAR_TYPES = {
   },
   policeHeli: { name: 'Police Sparrow', cls: 'Heli', base: 'heli', livery: 'police', fixedColor: 0x14161a, gun: true, searchlight: true },
   medHeli: { name: 'Air Medic', cls: 'Heli', base: 'heli', livery: 'medic', fixedColor: 0xf2f2f2, gun: false },
+  ambulance: { name: 'Ambulance', cls: 'EMS', base: 'van', livery: 'medic', fixedColor: 0xf4f4f4, power: 210e3, fmax: 10500, vmax: 52, grip: 1.1, lightbar: true, age: 'new', tough: 1.2, mass: 2900 },
   van: {
     name: 'Haulmark', cls: 'Van', mass: 2600, L: 5.3, W: 2.06, H: 2.35, clear: 0.24, wheelR: 0.38, wheelW: 0.26, wb: 3.3, track: 1.72, doors: 2,
     power: 150e3, fmax: 9000, vmax: 42, drive: 'rwd', grip: 1.0, steer: 0.62, sus: 0.8, cargo: true, age: 'old', price: 6500,
@@ -265,6 +266,13 @@ export const POLICE_RANKS = [
   { name: 'Assistant Chief', at: 90, pay: 2.2, car: 'policeGT' },
   { name: 'Chief of Police', at: 115, pay: 2.4, car: 'policeGT' },
   { name: 'Commissioner', at: 145, pay: 2.6, car: 'policeGT', heli: 'policeHeli' }, // four after that: the police helicopter
+];
+
+// Lost Angels EMS: same pay steps as the police (so a shift pays the same), counted in patients delivered
+export const MEDIC_RANKS = [
+  { name: 'EMT', at: 0, pay: 1 }, { name: 'Paramedic', at: 5, pay: 1.15 }, { name: 'Senior Paramedic', at: 12, pay: 1.3 },
+  { name: 'Flight Medic', at: 20, pay: 1.45, heli: 'medHeli' }, // the air ambulance (no gun, ever)
+  { name: 'Lead Paramedic', at: 32, pay: 1.6, heli: 'medHeli' }, { name: 'EMS Captain', at: 48, pay: 1.8, heli: 'medHeli' }, { name: 'Chief of EMS', at: 70, pay: 2.0, heli: 'medHeli' },
 ];
 
 export const DEFAULT_SETTINGS = {

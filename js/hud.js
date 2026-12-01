@@ -142,7 +142,7 @@ export class HUD {
         : car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
         : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map'); h.classList.remove('faded'); }
     if (this.modeT > 0) { this.modeT -= dt; if (this.modeT <= 0) document.getElementById('modeHint').classList.add('faded'); }
-    const duty = g.police.dutyText(); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
+    const duty = g.police.dutyText() || (g.medic ? g.medic.dutyText() : ''); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
     this.drawMinimap(); if (car) this.drawSpeedo(car); this.spC.parentElement.classList.toggle('hidden', !car);
     const flip = !!car && (car.upsideT > 0.6 || (car.up.y < 0.75 && car.speed < 3)); if (flip !== this._flip) { this._flip = flip; document.body.classList.toggle('canflip', flip); }
   }
@@ -216,6 +216,7 @@ export class HUD {
     if (g.police.unit && g.cars.includes(g.police.unit) && g.police.unit !== g.playerCar) blip(g.police.unit.pos.x, g.police.unit.pos.z, dot('#4ea8ff', 4.5));
     if (g.world.metroMap) for (const [mx2, mz2] of g.world.metroMap.stations) blip(mx2, mz2, icon('#d62828', 'M', 5), false);
     if (g.world.specials.hospital) blip(g.world.specials.hospital.x, g.world.specials.hospital.z, icon('#f8f9fa', '+', 6), false);
+    if (g.medic && g.medic.call && g.medic.call.ped) blip(g.medic.call.ped.pos.x, g.medic.call.ped.pos.z, icon('#ff4d6d', '+', 7));
     for (const it of g.pickups.blips) blip(it.x, it.z, it.kind === 'star' ? icon('#ffd23f', '★', 6) : icon('#2ecc71', '♥', 5), false);
     for (const m of g.missions.blips) blip(m.x, m.z, icon(m.type === 'race' ? '#ffd60a' : m.type === 'stunt' ? '#38d39f' : '#ff4d6d', m.type[0].toUpperCase()));
     if (cps && cps[0]) blip(cps[0].x, cps[0].z, dot('#ffd60a', 6));

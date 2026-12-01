@@ -28,6 +28,7 @@ import { Weapons } from './weapons.js';
 import { Explosives } from './explosives.js';
 import { Destruct } from './destruct.js';
 import { Metro } from './train.js';
+import { Medic } from './medic.js';
 import { Heli } from './heli.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
 function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
@@ -49,7 +50,7 @@ class Game {
   constructor() {
     this.settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem('bsc_settings') || '{}')) };
     const sv = JSON.parse(localStorage.getItem('bsc_save_v1') || '{}');
-    this.cash = sv.cash ?? 250; this.save = { done: sv.done || {}, tutDone: !!sv.tutDone, weapons: sv.weapons || {}, garage: sv.garage || [], cop: sv.cop || null, heliAmmo: sv.heliAmmo || 0 }; this.Vehicle = AnyVehicle; this.npcs = []; this.touch = false; this.fsAsked = false;
+    this.cash = sv.cash ?? 250; this.save = { done: sv.done || {}, tutDone: !!sv.tutDone, weapons: sv.weapons || {}, garage: sv.garage || [], cop: sv.cop || null, medic: sv.medic || null, heliAmmo: sv.heliAmmo || 0 }; this.Vehicle = AnyVehicle; this.npcs = []; this.touch = false; this.fsAsked = false;
     this.stats = { earned: 0, missions: 0, stolen: 0, topSpeed: 0, dist: 0, longestJump: 0, maxAir: 0, bestDrift: 0, knocked: 0, lights: 0, escapes: 0, busted: 0, ko: 0, ...(sv.stats || {}) };
     this.state = 'boot'; this.cars = []; this.playerCar = null; this.lastCar = null; this.lockControls = 0; this.cinematic = null; this.timeScale = 1;
     this.focus = new V3(0, 0, 0); this.night = 0; this.bustT = 0; this.carBustT = 0; this.t = 0; this.saveT = 0; this.tutorial = 0; this.tutT = 0; this.frameN = 0;
@@ -83,11 +84,12 @@ class Game {
     this.wanted = new Wanted(this); this.missions = new Missions(this); this.pickups = new Pickups(this); this.stunts = new Stunts(this);
     this.rig = new CameraRig(this.camera, this); this.rig.setMode('menu'); this.rig.blend = 1;
     this.props.onBreak = (rec, speed) => this.onPropBreak(rec, speed);
-    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this);
+    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this);
     { const dl = this.world.specials.dealer; if (dl) { const c = new Character(this, { skin: 0xf1c27d, hair: 0x3b2a1a, shirt: 0xf2f2f2, sleeve: 0x22252b, pants: 0x22252b, shoes: 0x111111 }, dl.clerk[0], dl.clerk[1], Math.PI); c.store = dl; this.npcs.push(c); } }
+    { const hs = this.world.specials.hospital; if (hs && hs.desk) { const c = new Character(this, { skin: 0xc68642, hair: 0x1b1b1b, shirt: 0xf2f4f7, sleeve: 0xf2f4f7, pants: 0x1d3557, shoes: 0x111111 }, hs.desk[0] + 2.2, hs.desk[1] + 0.4, Math.PI); c.store = hs; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
     for (const st of this.world.specials.markets || []) { const c = new Character(this, { skin: 0xe0ac69, hair: 0x1b1b1b, shirt: 0xc1121f, sleeve: 0xc1121f, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.storeLight = new THREE.PointLight(0xfff0d8, 0, 20, 1.4); this.scene.add(this.storeLight);
@@ -224,7 +226,7 @@ class Game {
     if (this.playerCar) this.exitCar(true); this.player.char.visible = false; this.state = 'menu'; this.audio.menuMode = true; this.rig.setMode('menu'); this.rig.blend = 1; this.menuEnv(true);
     this.focus.set(0, 0, 0); this.ui.showMenu(); this.cinematic = null; this.timeScale = 1; this.grade.uniforms.uDesat.value = 0;
   }
-  saveGame() { localStorage.setItem('bsc_save_v1', JSON.stringify({ cash: this.cash, stats: this.stats, done: this.save.done, tutDone: this.save.tutDone, weapons: this.weapons ? this.weapons.save() : this.save.weapons, garage: this.save.garage, cop: this.save.cop, heliAmmo: this.save.heliAmmo || 0 })); }
+  saveGame() { localStorage.setItem('bsc_save_v1', JSON.stringify({ cash: this.cash, stats: this.stats, done: this.save.done, tutDone: this.save.tutDone, weapons: this.weapons ? this.weapons.save() : this.save.weapons, garage: this.save.garage, cop: this.save.cop, medic: this.save.medic, heliAmmo: this.save.heliAmmo || 0 })); }
   openShop(st, kind = 'guns') { if (this.state !== 'play') return; this.state = 'shop'; this.shopStore = st; this.shopKind = kind; this.hud.prompt(''); this.input.unlock(); this.releaseTouches(); this.ui.openShop(kind); if (kind === 'guns') this.audio.register(); else this.audio.ui(); }
   closeShop() { if (this.state !== 'shop') return; this.ui.closeShop(); this.state = 'play'; this.input.hits.clear(); this.input.keys.clear(); this.releaseTouches(); this.last = performance.now(); this.input.lock(); this.saveGame(); }
   addCash(n, why) { if (!n) return; this.cash = Math.max(0, this.cash + n); if (n > 0) this.stats.earned += n; this.hud.cashDelta(n); void why; }
@@ -308,6 +310,7 @@ class Game {
     if (vn < 2.2) { if (vt > 5 && isPlayer && Math.random() < 0.4) { this.effects.sparksAt(p, 2, null, 3, 0.7); this.scraping = 1; } return; }
     if (now - car.lastHit < 0.12) return; car.lastHit = now;
     if (kind === 'wall' && col && col.bld && vn > 8.5) this.destruct.wallHit(car, col, p, n, vn); // buildings give: hole, falling slab, debris, dust
+    if (isPlayer && this.medic.patient) this.medic.bump(vn);
     const hard = clamp(vn / 14, 0, 1.5);
     this.effects.sparksAt(p, Math.round(4 + vn * 1.6), n, 3 + vn * 0.4);
     if (vn > 7) this.effects.debris(p, Math.round(vn * 0.5), car.color, n, 2 + vn * 0.2);
@@ -360,6 +363,7 @@ class Game {
     if (car === this.playerCar && this.t - (car.shovedT || -9) > 1.5) {
       this.stats.knocked++; this.rig.shake(0.12);
       this.wanted.crime(ch.cop ? 45 : 20, ch.cop ? 'You flattened a ~b~cop~w~. That is a lot of paperwork.' : 'Watch the sidewalk! The ~r~cops~w~ saw that.', { direct: ch.cop, type: 'hitped', x: ch.pos.x, z: ch.pos.z, victim: ch }); // (on duty, running down a fleeing or armed suspect is police work)
+      if (!ch.cop && this.medic.onDuty) this.medic.report(ch, 'Hit by a car');
       for (const h of this.peds.list) if (h !== ch && Math.hypot(h.pos.x - ch.pos.x, h.pos.z - ch.pos.z) < 18) { h.panic = 3; h.brain.flee = [h.pos.x - ch.pos.x, h.pos.z - ch.pos.z]; }
     }
   }
@@ -401,7 +405,7 @@ class Game {
     for (const o of [this.env.sky, this.env.sea, this.env.clouds, this.env.stars, this.env.moon]) if (o) o.visible = !on;
   }
   respawn(where, fee) {
-    this.leaveRoom(true); if (this.metro.job) this.metro.endShift();
+    this.leaveRoom(true); if (this.metro.job) this.metro.endShift(); if (this.medic.patient) { this.medic.patient = null; this.hud.waypoint = null; }
     if (this.playerCar) { const c = this.playerCar; this.exitCar(true); this.removeCar(c); }
     this.addCash(-fee); this.wanted.clear(true); this.peds.clear(); for (const c of [...this.cars]) if (c.role === 'police') this.removeCar(c);
     const s = this.world.specials[where]; const ch = this.player.char; ch.state = 'walk'; ch.visible = true; ch.scale = 1; ch.pos.set(s.x, this.world.ground(s.x, s.z), s.z); ch.yaw = s.yaw; ch.vel.set(0, 0, 0); ch.dizzy = 0;
@@ -441,7 +445,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.metro.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.metro.update(dt); this.medic.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
