@@ -25,6 +25,7 @@ import { Input } from './input.js';
 import { CameraRig } from './camera.js';
 import { UI } from './ui.js';
 import { Weapons } from './weapons.js';
+import { Explosives } from './explosives.js';
 import { Showcase, Dealer, PoliceJob } from './career.js';
 
 const V3 = THREE.Vector3;
@@ -77,7 +78,7 @@ class Game {
     this.wanted = new Wanted(this); this.missions = new Missions(this); this.pickups = new Pickups(this); this.stunts = new Stunts(this);
     this.rig = new CameraRig(this.camera, this); this.rig.setMode('menu'); this.rig.blend = 1;
     this.props.onBreak = (rec, speed) => this.onPropBreak(rec, speed);
-    this.weapons = new Weapons(this, this.save.weapons);
+    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this);
@@ -366,7 +367,7 @@ class Game {
     if (this.state !== 'play') return; this.state = 'busted'; this.cinematic = 'busted'; this.timeScale = 0.35; this.stats.busted++;
     const fee = Math.min(this.cash, Math.max(100, Math.round(this.cash * 0.1)));
     this.hud.big('BUSTED', fee ? `Bail paid: ~r~-${fmtMoney(fee)}` : '', 'busted', 4.4); this.audio.busted(); this.missions.abort();
-    for (const k in this.weapons.ammo) this.weapons.ammo[k].res = Math.floor(this.weapons.ammo[k].res / 2); this.weapons.armor = 0; // the cops keep half your ammo
+    for (const a of new Set(Object.values(this.weapons.ammo))) a.res = Math.floor(a.res / 2); this.weapons.armor = 0; // the cops keep half your ammo
     setTimeout(() => this.respawn('police', fee), 4300);
   }
   knockedOut(why) {
@@ -415,7 +416,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI

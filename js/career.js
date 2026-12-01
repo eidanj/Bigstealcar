@@ -170,7 +170,8 @@ export class PoliceJob {
     const legit = v && (v.suspect || (v.naughty && v.brain && ['fight', 'shootback', 'ambush', 'flee', 'harass', 'surrender'].includes(v.brain.mode)) || (v.wheels && v.suspect));
     if (legit) return true;
     // the rough edges of police work: dented cruisers, commandeered cars, warning shots, flattened lamp posts
-    if (['vandal', 'reckless', 'theft', 'carjack', 'shootcar', 'shots', 'copcar', 'rampolice'].includes(o.type) || (!o.type && !o.direct)) return true;
+    // (explosives too: on duty, blowing something up doesn't get the cops called on you)
+    if (['vandal', 'reckless', 'theft', 'carjack', 'shootcar', 'shots', 'copcar', 'rampolice', 'explosive', 'explosion'].includes(o.type) || (!o.type && !o.direct)) return true;
     if (o.type === 'assault' && v && v.naughty) return true;
     this.strikes++; this.strikeT = 0;
     if (this.strikes >= 3) { this.fire('Three strikes. Hurting civilians is not police work.'); return false; }

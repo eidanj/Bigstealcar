@@ -7,6 +7,8 @@ const TIPS = [
   'Hit ramps at full speed for big stunt bonuses. Flips and perfect landings pay extra.',
   'Hold Space while turning to pull a handbrake drift. Long drifts earn cash.',
   'Pay & Spray garages give your car a new paint job and wipe your wanted level.',
+  'An RPG-7 or bazooka rocket totals any car in one hit. Blow up a bystander, though, and the cops get called (unless you\'re on duty).',
+  'Stick C-4 to a car, walk away, press B.',
   'Totaled a car you bought? Walk up to it and press F, or press R inside it, to fix it for $200.',
   'Gold stars hidden in alleys clear your wanted level for free.',
   'Police lose track of you when you break line of sight. Your stars flash while they search.',
@@ -31,7 +33,7 @@ const TIPS = [
 const CONTROLS = [
   ['On foot', [['W A S D', 'Move'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['F / E', 'Enter or steal a car'], ['Mouse', 'Look around']]],
   ['Driving', [['W / S', 'Accelerate / brake & reverse'], ['A / D', 'Steer'], ['Space', 'Handbrake drift'], ['F / E', 'Exit (bail out at speed)'], ['H', 'Horn'], [', / .', 'Left / right turn signal'], ['/', 'Hazard lights'], ['Q', 'Radio station'], ['V', 'Camera view'], ['C', 'Look behind'], ['R', 'Flip car upright'], ['W S A D in the air', 'Flip and roll']]],
-  ['Weapons', [['Left mouse', 'Punch / shoot'], ['Right mouse', 'Aim (over the shoulder)'], ['1-6 / wheel', 'Switch weapon'], ['R', 'Reload'], ['F at a counter', 'Shop at Blast Barn']]],
+  ['Weapons', [['Left mouse', 'Punch / shoot / throw'], ['Right mouse', 'Aim (sniper: scope · grenades: shows the arc)'], ['1-9, 0, -, = / wheel', 'Switch weapon'], ['R', 'Reload (C-4: detonate)'], ['B', 'Detonate C-4 (also from a car)'], ['F at a counter', 'Shop at Blast Barn']]],
   ['Police job', [['F at the station door', 'Join / start or end a shift'], ['H (tap)', 'Lights and siren in a cruiser'], ['H (hold)', 'Horn'], ['Right mouse at a suspect', 'Hold them at gunpoint'], ['Sprint into a runner', 'Tackle'], ['F next to a suspect', 'Arrest / write a ticket']]],
   ['Car dealership', [['F at the sales desk', 'Buy cars, deliver your own']]],
   ['General', [['M', 'Map + waypoint'], ['Esc / P', 'Pause menu'], ['Click', 'Capture the mouse']]],
@@ -176,12 +178,13 @@ export class UI {
   renderShop(msg) {
     const g = this.g, W = g.weapons; const rows = [];
     const stat = (label, v) => `<span>${label}<i><em style="width:${Math.round(clamp(v, 0.04, 1) * 100)}%"></em></i></span>`;
-    for (const k of ['bat', 'pistol', 'smg', 'shotgun', 'rifle']) {
+    const unit = { rpg: 'ROCKET', bazooka: 'ROCKET', sniper: 'ROUNDS', gl: 'GRENADE', grenade: 'GRENADE', c4: 'CHARGE' };
+    for (const k of ['bat', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'rpg', 'bazooka', 'gl', 'grenade', 'c4']) {
       const w = WEAPONS[k]; const owned = W.owned[k]; let btn;
       if (!owned) btn = `<div class="sBuy ${g.cash < w.price ? 'poor' : ''}">BUY<small>${fmtMoney(w.price)}</small></div>`;
       else if (w.melee) btn = '<div class="sBuy owned">OWNED</div>';
-      else btn = `<div class="sBuy ammo ${g.cash < w.ammo[1] ? 'poor' : ''}">+${w.ammo[0]} AMMO<small>${fmtMoney(w.ammo[1])} · have ${W.ammo[k].mag + W.ammo[k].res}</small></div>`;
-      const dmg = (w.dmg * (w.pellets || 1)) / 115, rate = w.melee ? 0.25 : 0.026 / w.rate, range = w.melee ? 0.04 : w.range / 170;
+      else btn = `<div class="sBuy ammo ${g.cash < w.ammo[1] ? 'poor' : ''}">+${w.ammo[0]} ${unit[k] || 'AMMO'}<small>${fmtMoney(w.ammo[1])} · have ${W.count(k)}</small></div>`;
+      const dmg = w.blast ? 1 : (w.dmg * (w.pellets || 1)) / 115, rate = w.melee ? 0.25 : clamp(0.026 / w.rate, 0.05, 1), range = w.melee ? 0.04 : w.range / 170;
       rows.push(`<div class="sRow" data-item="${k}">${wsvg(k)}<div><b>${w.name}</b><p>${w.desc}</p><div class="sStats">${stat('DMG', dmg)}${stat('RATE', rate)}${stat('RANGE', range)}</div></div>${btn}</div>`);
     }
     rows.push(`<div class="sRow" data-item="armor"><svg viewBox="0 0 80 40" fill="#4ea8ff" stroke="#111" stroke-width="2.5"><path d="M40 3l18 5v11c0 9-8 15-18 18C30 34 22 28 22 19V8z"/></svg><div><b>Body Armor</b><p>Soaks up most of the damage from police gunfire.</p><div class="sStats"><span>ARMOR ${Math.round(W.armor)}/100</span></div></div><div class="sBuy ${W.armor >= 100 ? 'owned' : g.cash < ARMOR_PRICE ? 'poor' : ''}">${W.armor >= 100 ? 'FULL' : 'BUY'}<small>${fmtMoney(ARMOR_PRICE)}</small></div></div>`);

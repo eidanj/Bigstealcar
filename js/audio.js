@@ -119,6 +119,24 @@ export class AudioEngine {
     else if (kind === 'smg') { this.burst(2600, 0.6, 0.06, 0.42 * a); this.burst(520, 0.6, 0.1, 0.38 * a); this.tone(150, 'sine', 0.07, 0.3 * a, 0, this.sfx, 70); }
     else { this.burst(2000, 0.7, 0.11, 0.6 * a); this.burst(420, 0.6, 0.17, 0.5 * a); this.tone(125, 'sine', 0.12, 0.5 * a, 0, this.sfx, 55); }
   }
+  // ---------- explosives ----------
+  explosion(pos, k = 1) {
+    const a = this.att(pos, 60) * clamp(k, 0.4, 1.6); if (a < 0.015) return; const far = clamp(1 - this.att(pos, 60), 0, 1); // far away: mostly the low rumble
+    this.burst(1800 * (1 - far * 0.7), 0.5, 0.5 + k * 0.3, 0.9 * a); this.burst(320, 0.7, 1.2 + k * 0.6, 1.0 * a); this.burst(90, 0.9, 2.2 + k, 0.9 * a);
+    this.tone(48, 'sine', 1.4 + k * 0.6, 0.9 * a, 0, this.sfx, 24); this.tone(78, 'triangle', 0.7, 0.45 * a, 0.02, this.sfx, 30);
+    for (let i = 0; i < 5; i++) this.burst(2600 + Math.random() * 2400, 2, 0.12, 0.12 * a * (1 - far), 'bandpass', 0.25 + Math.random() * 0.9); // debris pattering down
+  }
+  rocketLaunch(pos) { const a = this.att(pos, 30); this.burst(700, 0.5, 0.55, 0.9 * a); this.burst(160, 0.7, 0.8, 0.7 * a); this.tone(90, 'sawtooth', 0.4, 0.2 * a, 0, this.sfx, 45); }
+  rocketWhoosh(pos) { const a = this.att(pos, 22); if (a < 0.03) return; this.burst(1400, 1.5, 0.35, 0.25 * a, 'bandpass'); }
+  sniper(pos) { const a = this.att(pos, 60); this.burst(4200, 0.6, 0.1, 0.8 * a, 'highpass'); this.burst(900, 0.6, 0.5, 0.75 * a); this.tone(80, 'sine', 0.5, 0.6 * a, 0, this.sfx, 36); this.burst(500, 0.5, 1.2, 0.2 * a, 'lowpass', 0.12); }
+  launcher(pos) { const a = this.att(pos, 26); this.burst(420, 0.8, 0.18, 0.75 * a); this.tone(110, 'sine', 0.16, 0.6 * a, 0, this.sfx, 60); }
+  pin() { this.tone(2400, 'square', 0.02, 0.05); this.tone(1800, 'triangle', 0.05, 0.06, 0.04); }
+  throwSwish() { this.burst(900, 1.2, 0.18, 0.18, 'bandpass'); }
+  clink(pos) { const a = this.att(pos, 14); if (a < 0.03) return; this.tone(1700 + Math.random() * 500, 'triangle', 0.06, 0.12 * a); this.burst(3000, 3, 0.03, 0.1 * a, 'bandpass'); }
+  c4Beep(pos) { const a = this.att(pos, 10); if (a < 0.04) return; this.tone(2600, 'square', 0.04, 0.05 * a); }
+  stick() { this.burst(1200, 2, 0.05, 0.2, 'bandpass'); this.tone(300, 'square', 0.03, 0.08); }
+  detonator() { this.tone(1200, 'square', 0.05, 0.1); this.tone(1600, 'square', 0.08, 0.1, 0.06); }
+  fire(pos, k) { const a = this.att(pos, 12) * k; if (a < 0.03) return; this.burst(500 + Math.random() * 400, 0.6, 0.25, 0.08 * a); }
   hitBody(pos) { const a = this.att(pos, 20); this.burst(260, 1.2, 0.08, 0.45 * a); this.tone(95, 'sine', 0.08, 0.35 * a, 0, this.sfx, 60); }
   ricochet(pos) { const a = this.att(pos, 18); this.tone(2200 + Math.random() * 1800, 'sine', 0.28, 0.06 * a, 0, this.sfx, 700 + Math.random() * 400); }
   clank(pos) { const a = this.att(pos, 18); for (const f of [610, 930, 1460]) this.tone(f * (0.95 + Math.random() * 0.1), 'square', 0.09, 0.04 * a); }

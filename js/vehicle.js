@@ -326,7 +326,7 @@ export class Vehicle {
     const l = _a.subVectors(point, this.pos).applyQuaternion(_qi); const d = _b.copy(normal).applyQuaternion(_qi);
     this.damage(amount, l.x, l.y + this.comH, l.z, d.x, d.y, d.z);
   }
-  repair() { this.health = 1000; this.dead = false; this.model.repair(); }
+  repair() { this.health = 1000; this.dead = false; this.model.repair(); if (this.burnt) { this.burnt = false; this.model.repaint(this.color); } this.fireT = 0; this.blown = false; }
   dispose() {
     this.game.scene.remove(this.group);
     for (const w of this.wheels) this.game.wheels.release(w.inst);

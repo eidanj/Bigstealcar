@@ -9,8 +9,8 @@ const V3 = THREE.Vector3;
 
 // ======================= wanted level =======================
 // How likely a bystander is to bother calling it in, per crime type, and how long the call takes (s).
-const CARE = { copcar: 1, vandal: 0.35, theft: 0.5, carjack: 0.9, reckless: 0.3, hitped: 0.8, assault: 0.7, shots: 0.95, shootcar: 0.55, misc: 0.4 };
-const CALL = { copcar: [4, 7], vandal: [10, 17], theft: [8, 14], carjack: [6, 10], reckless: [9, 15], hitped: [5, 9], assault: [6, 10], shots: [4, 7], shootcar: [6, 10], misc: [8, 14] };
+const CARE = { explosive: 1, explosion: 0.95, copcar: 1, vandal: 0.35, theft: 0.5, carjack: 0.9, reckless: 0.3, hitped: 0.8, assault: 0.7, shots: 0.95, shootcar: 0.55, misc: 0.4 };
+const CALL = { explosive: [2.5, 5], explosion: [4, 7], copcar: [4, 7], vandal: [10, 17], theft: [8, 14], carjack: [6, 10], reckless: [9, 15], hitped: [5, 9], assault: [6, 10], shots: [4, 7], shootcar: [6, 10], misc: [8, 14] };
 export class Wanted {
   constructor(game) {
     this.game = game; this.heat = 0; this.stars = 0; this.unseenT = 0; this.seen = false; this.maxStars = 0; this.spawnT = 0; this.officerT = 0; this.locked = false;
@@ -27,7 +27,11 @@ export class Wanted {
     const rep = this.reports.find((r) => Math.hypot(r.x - x, r.z - z) < 80);
     if (rep) { rep.heat += amount; return; }
     const type = o.type || 'misc'; const w = this.findWitness(x, z, o.victim, CARE[type] ?? 0.4);
-    if (!w) return;
+    if (!w) {
+      // nobody else saw it, but someone you blew up will phone it in once they come round
+      if (type === 'explosive' && o.victim && o.victim.brain && g.peds.list.includes(o.victim)) { const [a, b] = CALL.explosive; const t = a + Math.random() * (b - a); this.reports.push({ who: o.victim, t, t0: t, heat: amount, why, x, z, type, wait: true }); }
+      return;
+    }
     const [a, b] = CALL[type] || CALL.misc; const t = a + Math.random() * (b - a) - (amount >= 30 ? 2 : 0);
     const r = { who: w, t, t0: t, heat: amount, why, x, z, type }; this.reports.push(r);
     if (w.brain) { w.brain.mode = 'call'; w.brain.callT = t; w.panic = 0; w.brain.flee = null; }
@@ -79,6 +83,11 @@ export class Wanted {
     // calls in progress: knock the caller out and the call never goes through
     for (let i = this.reports.length - 1; i >= 0; i--) {
       const r = this.reports[i]; const ch = r.who.brain ? r.who : null;
+      if (r.wait) { // waiting for a knocked-out victim to get back up and make the call
+        if (!ch || !g.peds.list.includes(ch)) { this.reports.splice(i, 1); continue; }
+        if (ch.state !== 'walk') continue;
+        r.wait = false; ch.brain.mode = 'call'; ch.brain.callT = r.t; ch.panic = 0; ch.brain.flee = null; g.hud.help('~y~Someone you blew up is calling the cops!~w~ Stop them or get out of sight.', 3);
+      }
       if (ch && (ch.state !== 'walk' && ch.state !== 'seat') && g.peds.list.includes(ch)) { this.reports.splice(i, 1); if (ch.brain) ch.brain.mode = 'return'; g.hud.help('~g~The witness never finished that call.', 2.5); continue; }
       if (!ch && (r.who.dead || !g.cars.includes(r.who))) { this.reports.splice(i, 1); continue; }
       r.t -= dt;

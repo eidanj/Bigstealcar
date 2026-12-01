@@ -4,7 +4,7 @@ import * as TX from './textures.js';
 
 const V3 = THREE.Vector3;
 
-class PointSystem {
+export class PointSystem {
   constructor(scene, max, tex, blending, depthWrite = false) {
     this.max = max; this.n = 0; this.p = [];
     const g = new THREE.BufferGeometry();

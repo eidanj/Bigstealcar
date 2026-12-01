@@ -1,5 +1,5 @@
 // Big Steal Car — HUD: cash, wanted stars, minimap + full map, speedometer, help prompts, popups, big messages.
-import { CITY } from './config.js';
+import { CITY, WEAPONS } from './config.js';
 import { $, clamp, fmtMoney } from './util.js';
 import { inset as insetPoly } from './world.js';
 
@@ -24,6 +24,12 @@ export const WICON = {
   smg: '<path d="M8 10h56v4h8v5H64v4H44l-4 12h-8l2-12h-6l-3 10h-8l3-10H8z"/>',
   shotgun: '<path d="M4 15l18-2h52v6H40v3H30l-6 3H8l-4-2z"/>',
   rifle: '<path d="M4 15l12-3h12l2-4h12l2 4h28v5h-6v3H50l-4 13h-8l2-13H30l-6 5H8l-4-2z"/>',
+  sniper: '<path d="M2 17l10-2h30v-2h34v4H42v3H34l-4 10h-7l2-10H20l-6 4H6l-4-2z"/><path d="M22 7h18v5H22z"/>',
+  rpg: '<path d="M4 17h44v6H4z"/><path d="M48 13l8-3h7l13 10-13 10h-7l-8-3z"/><path d="M16 23h6l1 9h-6zM32 23h5l1 7h-5z"/>',
+  bazooka: '<path d="M2 14h6v2h60v-2h10v12H68v-2H8v2H2z"/><path d="M28 26h6l2 8h-6zM44 16h10v-5H44z"/>',
+  gl: '<path d="M6 16h22v-3h24v3h22v8H52v4H28v-4H6z"/><path d="M12 24h8l-3 10h-7z"/><circle cx="40" cy="20" r="6"/>',
+  grenade: '<path d="M40 11c9 0 14 7 14 15s-6 12-14 12-14-4-14-12 5-15 14-15z"/><path d="M34 6h12v6H34zM46 8l11 4-2 3-10-3z"/>',
+  c4: '<path d="M12 14h56v18H12z"/><path d="M30 8h20v6H30z"/><path d="M50 10c8 0 12-6 18-4" fill="none"/>',
 };
 export const wsvg = (k) => `<svg viewBox="0 0 80 40" fill="#fff" stroke="#111" stroke-width="2.5" stroke-linejoin="round">${WICON[k] || ''}</svg>`;
 
@@ -103,7 +109,8 @@ export class HUD {
     const W = g.weapons; this.armorBar.style.width = `${clamp(W.armor, 0, 100)}%`; this.armorBar.parentElement.style.opacity = W.armor > 0 ? 1 : 0.25;
     // crosshair + weapon readout
     const foot = !car && g.player.char.state === 'walk'; const gun = !W.w.melee;
-    this.cross.classList.toggle('hidden', !foot || g.cinematic); this.cross.classList.toggle('melee', !gun);
+    this.cross.classList.toggle('hidden', !foot || g.cinematic || W.scoped); this.cross.classList.toggle('melee', !gun);
+    if (W.scoped !== this._scoped) { this._scoped = W.scoped; document.body.classList.toggle('scoped', W.scoped); }
     if (gun) this.cross.style.setProperty('--g', `${6 + (W.bloom * 22 + (g.player.char.speed > 1 ? 5 : 0)) * (W.aiming ? 0.6 : 1)}px`);
     this.weapon();
     this.clockEl.textContent = g.env.clock();
@@ -111,18 +118,20 @@ export class HUD {
     const area = g.world.district(g.focus.x, g.focus.z); if (area !== this.area) { this.area = area; this.areaEl.textContent = area; this.areaT = 4; }
     const mode = car ? 'car' : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
       h.innerHTML = car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
-        : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot · [RMB] aim · [1]-[6] weapons · [M] map'); h.classList.remove('faded'); }
+        : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map'); h.classList.remove('faded'); }
     if (this.modeT > 0) { this.modeT -= dt; if (this.modeT <= 0) document.getElementById('modeHint').classList.add('faded'); }
     const duty = g.police.dutyText(); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
     this.drawMinimap(); if (car) this.drawSpeedo(car); this.spC.parentElement.classList.toggle('hidden', !car);
     const flip = !!car && (car.upsideT > 0.6 || (car.up.y < 0.75 && car.speed < 3)); if (flip !== this._flip) { this._flip = flip; document.body.classList.toggle('canflip', flip); }
   }
   weapon(flash) {
-    const W = this.g.weapons; const k = W.cur; const a = W.ammo[k]; const key = k + (a ? `${a.mag}/${a.res}` : '') + (W.reloadT > 0 ? 'r' : '');
+    const W = this.g.weapons; const k = W.cur; const a = W.ammo[k]; const nC4 = this.g.explosives ? this.g.explosives.charges.length : 0; const key = k + (a ? `${a.mag}/${a.res}` : '') + (W.reloadT > 0 ? 'r' : '') + nC4;
+    if ((nC4 > 0) !== this._c4) { this._c4 = nC4 > 0; document.body.classList.toggle('charges', this._c4); }
     const melee = !!W.w.melee; if (melee !== this._melee) { this._melee = melee; document.body.classList.toggle('melee', melee); }
     if (key === this._wk && !flash) return; this._wk = key;
     if (this.wIcon.dataset.k !== k) { this.wIcon.innerHTML = wsvg(k); this.wIcon.dataset.k = k; }
-    this.wAmmo.innerHTML = a ? (W.reloadT > 0 ? '<small>RELOADING</small>' : `${a.mag}<small> / ${a.res}</small>`) : '';
+    const thrown = !!WEAPONS[k].throw;
+    this.wAmmo.innerHTML = a ? (W.reloadT > 0 ? '<small>RELOADING</small>' : thrown ? `${a.mag + a.res}${k === 'c4' && nC4 ? `<small> · ${nC4} armed</small>` : ''}` : `${a.mag}<small> / ${a.res}</small>`) : '';
     if (flash) { this.wBox.classList.remove('flash'); void this.wBox.offsetWidth; this.wBox.classList.add('flash'); }
   }
   hitMarker(head) { this.hitEl.classList.toggle('head', !!head); this.hitEl.classList.remove('show'); void this.hitEl.offsetWidth; this.hitEl.classList.add('show'); }

@@ -203,7 +203,15 @@ export const WEAPONS = {
   pistol: { name: 'Pistol', key: 'pistol', slot: 3, dmg: 28, rate: 0.26, spread: 0.012, range: 130, mag: 12, start: 48, ammo: [24, 60], price: 350, auto: false, desc: 'Reliable sidearm. 12-round magazine.' },
   smg: { name: 'SMG', key: 'smg', slot: 4, dmg: 15, rate: 0.075, spread: 0.032, range: 90, mag: 30, start: 120, ammo: [60, 90], price: 900, auto: true, desc: 'Sprays fast. Great up close.' },
   shotgun: { name: 'Pump Shotgun', key: 'shotgun', slot: 5, dmg: 14, pellets: 8, rate: 0.85, spread: 0.075, range: 45, mag: 6, start: 24, ammo: [12, 80], price: 1250, auto: false, desc: 'Eight pellets per shell. Short range.' },
-  rifle: { name: 'Assault Rifle', key: 'rifle', slot: 6, dmg: 25, rate: 0.11, spread: 0.014, range: 170, mag: 30, start: 120, ammo: [60, 140], price: 2200, auto: true, desc: 'Accurate and full-auto. The big one.' },
+  rifle: { name: 'Assault Rifle', key: 'rifle', slot: 6, dmg: 25, rate: 0.11, spread: 0.014, range: 170, mag: 30, start: 120, ammo: [60, 140], price: 2200, auto: true, desc: 'Accurate and full-auto.' },
+  // heavy stuff. carDmg: damage to a car per hit (cars have 1000 health). throw: lobbed from the hand. pool: shares another weapon's ammo
+  sniper: { name: 'Sniper Rifle', key: 'sniper', slot: 7, dmg: 120, carDmg: 255, rate: 1.25, spread: 0.0006, range: 480, mag: 5, start: 15, ammo: [10, 200], cap: 200, reload: 2.3, price: 3500, auto: false, scope: true, desc: 'Scoped and deadly at range. Four hits total a car.' },
+  rpg: { name: 'RPG-7', key: 'rpg', slot: 8, rocket: { speed: 62, vmax: 95, acc: 120, grav: 0, range: 340 }, blast: 'rpg', rate: 0.6, range: 340, mag: 1, start: 3, ammo: [1, 200], cap: 20, reload: 1.9, price: 6000, auto: false, desc: 'Fast, far and one-shots any car. $200 a rocket.' },
+  bazooka: { name: 'Bazooka', key: 'bazooka', slot: 9, rocket: { speed: 38, vmax: 46, acc: 30, grav: 0.7, range: 170 }, blast: 'bazooka', rate: 0.6, range: 170, mag: 1, start: 3, ammo: [1, 150], cap: 20, reload: 1.5, price: 4000, auto: false, desc: 'Slower rockets with less reach. Still one-shots cars. $150 a rocket.' },
+  gl: { name: 'Grenade Launcher', key: 'gl', slot: 0, lob: 33, blast: 'grenade', pool: 'grenade', rate: 0.55, range: 120, mag: 6, start: 6, ammo: [1, 100], cap: 25, reload: 2.6, price: 3000, auto: false, desc: 'Lobs grenades much further than you can throw. Uses your grenades.' },
+  grenade: { name: 'Grenades', key: 'grenade', slot: 'Minus', throw: 17, blast: 'grenade', fuse: 2.5, rate: 0.8, range: 40, mag: 0, start: 1, ammo: [1, 100], cap: 25, price: 100, auto: false, desc: 'Pull the pin, throw, 2.5 seconds later: boom. $100 each.' },
+  c4: { name: 'C-4', key: 'c4', slot: 'Equal', throw: 11, blast: 'c4', sticky: true, rate: 0.6, range: 25, mag: 0, start: 1, ammo: [1, 400], cap: 10, price: 400, auto: false, desc: 'Sticks to anything. Detonate with [B]. Totals any car, huge blast. $400 a charge.' },
 };
-export const WEAPON_ORDER = ['fists', 'bat', 'pistol', 'smg', 'shotgun', 'rifle'];
+export const WEAPON_ORDER = ['fists', 'bat', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'rpg', 'bazooka', 'gl', 'grenade', 'c4'];
+export const THROWN = { grenade: true, c4: true };
 export const ARMOR_PRICE = 250;

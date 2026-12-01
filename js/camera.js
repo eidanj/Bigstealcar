@@ -12,7 +12,7 @@ export class CameraRig {
   setMode(m) { if (m === this.mode) return; this.fromPos.copy(this.cam.position); this.fromLook.copy(this.look); this.blend = 0; this.mode = m; if (m === 'car') this.orbitT = 0; }
   update(dt, input, settings) {
     const g = this.game; const W = g.world; this.t += dt;
-    let [mx, my] = input ? input.look() : [0, 0]; const sens = 0.0022 * settings.sens; if (settings.invertY) my = -my;
+    let [mx, my] = input ? input.look() : [0, 0]; const scoped = !!(g.weapons && g.weapons.scoped) && this.mode !== 'car'; const sens = 0.0022 * settings.sens * (scoped ? 0.18 : 1); if (settings.invertY) my = -my;
     const desired = new V3(), look = new V3(); let fov = settings.fov;
     if (this.mode === 'menu') {
       // slow crane shot on the sunlit (west) side of the skyline at golden hour
@@ -39,7 +39,13 @@ export class CameraRig {
       fov += smooth(10, 75, sp) * 13;
     } else {
       const ch = g.player.char; this.mode = 'foot';
-      this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, -0.55, 1.2);
+      this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, scoped ? -0.9 : -0.55, 1.2);
+      if (scoped) { // looking down the sniper scope: from the eye, very narrow, with a little breathing sway
+        const yw = this.yaw + Math.sin(this.t * 1.3) * 0.0016, pt = this.pitch + Math.sin(this.t * 1.7 + 1) * 0.0012;
+        const dx = Math.sin(yw) * Math.cos(pt), dy = -Math.sin(pt), dz = Math.cos(yw) * Math.cos(pt);
+        desired.set(ch.pos.x + dx * 0.4, ch.pos.y + 1.62 + dy * 0.4, ch.pos.z + dz * 0.4); look.copy(desired).add(new V3(dx * 20, dy * 20, dz * 20));
+        this.cam.position.copy(desired); this.pos.copy(desired); this.look.copy(look); this.blend = 1; this.fov = 11; this.applyFov(11, dt); this.cam.lookAt(look); return;
+      }
       const base = ch.state === 'walk' ? ch.pos : ch.drawPos;
       const Wp = g.weapons; const aim = !!Wp && !Wp.w.melee && ch.state === 'walk' && (Wp.aiming || g.t - Wp.lastShot < 0.7);
       const inside = W.interiorAt(base.x, base.z);
