@@ -564,6 +564,8 @@ class Game {
     if (inp.hit('Escape', 'KeyP')) { this.pause('map'); return; }
     if (inp.hit('KeyM')) { this.pause('map'); return; }
     if (inp.hit('KeyV')) this.rig.view++;
+    // testing: hold I and C together for $200,000
+    if (inp.down('KeyI') && inp.down('KeyC') && inp.hit('KeyI', 'KeyC')) { this.addCash(200000); this.hud.help('~g~+$200,000~w~ test money (I + C).', 2.5); this.audio.chime && this.audio.chime(true); this.saveGame(); }
     if (this.settings.showFps) this.hud.fpsEl.textContent = `${Math.round(this.fps || 0)} fps · ${this.cars.length} cars · ${this.peds.list.length} peds`;
     if (this.playerCar) {
       const car = this.playerCar;
