@@ -54,7 +54,7 @@ export class Destruct {
       else { const dx = p.x - col.x, dz = p.z - col.z, d = Math.hypot(dx, dz) || 1; qx = col.x + dx / d * col.r; qz = col.z + dz / d * col.r; }
       let nx = p.x - qx, nz = p.z - qz; const d = Math.hypot(nx, nz); if (d > r * 0.75 || p.y > col.y1 + 2) continue;
       if (d < 0.01) { nx = 1; nz = 0; } else { nx /= d; nz /= d; }
-      const k = clamp(1 - d / (r * 0.75), 0, 1); const pw = (B && B.power ? B.power : 1) * (0.8 + k);
+      const k = clamp(1 - d / (r * 0.75), 0, 1); const pw = clamp(B && B.power ? B.power / 900 : 1, 0.35, 2.2) * (0.6 + k * 0.6); // (B.power is in car-damage units: a car bomb is 380, an RPG 1400)
       this.breach(col, qx, clamp(p.y + 0.5, 1.2, col.y1 - 1), qz, nx, nz, 1.2 + pw * 0.9, 'blast'); n++;
     }
   }
@@ -85,6 +85,7 @@ export class Destruct {
     if (car === g.playerCar && g.playerCar) { this.cool = 1; }
   }
   chunk(x, y, z, vx, vy, vz, s, col) {
+    s = Math.min(s, 1.3); // (rubble, not boulders)
     if (!this.free.length) { const old = this.chunks.shift(); this.free.push(old.i); }
     const i = this.free.pop(); const k = { i, p: new V3(x, y, z), v: new V3(vx, vy, vz), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, Math.random() * 3)), w: new V3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12), s: new V3(s * (0.7 + Math.random() * 0.6), s * (0.5 + Math.random() * 0.5), s * (0.7 + Math.random() * 0.6)), t: 0, rest: false };
     this.chunks.push(k); this.mesh.setColorAt(i, new THREE.Color(col[0], col[1], col[2])); this.mesh.instanceColor.needsUpdate = true;
