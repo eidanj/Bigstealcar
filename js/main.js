@@ -117,12 +117,14 @@ class Game {
     };
     intro.addEventListener('click', go); addEventListener('keydown', go);
     addEventListener('resize', () => this.resize());
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'play' && !this.touch && !this.ignoreUnlock) this.pause('map'); this.ignoreUnlock = false; });
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'play' && !this.touch && !this.ignoreUnlock && !this.lockOnKeyup && performance.now() - (this.resumedAt || 0) > 700) this.pause('map'); this.ignoreUnlock = false; }); // (a lock lost right after resuming is the browser, not the player)
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause('map'); });
     this.renderer.domElement.addEventListener('click', () => { if (this.state === 'play') this.input.lock(); });
     this.input.touch = this.touch; this.input.onFullscreenBtn = () => this.toggleFullscreen();
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(() => this.resize(), 60));
-    addEventListener('keydown', (e) => { if (this.state === 'shop' && (e.code === 'Escape' || e.code === 'KeyF' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); this.closeShop(); return; } if (this.state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); this.resume(); } else if (this.state === 'paused' && e.code === 'KeyM' && this.ui.curTab !== 'map') this.ui.tab('map'); });
+    document.addEventListener('pointerlockerror', () => { if (this.state === 'play' && !this.touch) this.hud.help('Click the game to take back the mouse.', 2.5); }); // (Chrome refuses a re-lock right after you pressed Esc)
+    addEventListener('keyup', (e) => { if (this.lockOnKeyup && (e.code === 'Escape' || e.code === 'KeyP')) { this.lockOnKeyup = false; if (this.state === 'play') this.input.lock(); } });
+    addEventListener('keydown', (e) => { if (this.state === 'shop' && (e.code === 'Escape' || e.code === 'KeyF' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); this.closeShop(); return; } if (this.state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); this.resume(true); } else if (this.state === 'paused' && e.code === 'KeyM' && this.ui.curTab !== 'map') this.ui.tab('map'); });
   }
 
   // ---------- touch + full screen ----------
@@ -219,7 +221,7 @@ class Game {
   }
   clearCity() { for (const c of [...this.cars]) this.removeCar(c, true); this.peds.clear(); this.playerCar = null; this.lastCar = null; this.wanted.clear(true); this.missions.abort(); }
   pause(tab) { if (this.state !== 'play') return; this.state = 'paused'; this.input.unlock(); this.releaseTouches(); this.ui.openPause(tab); this.audio.ui(); }
-  resume() { if (this.state !== 'paused') return; this.ui.closePause(); this.state = 'play'; this.input.hits.clear(); this.input.keys.clear(); this.releaseTouches(); this.last = performance.now(); this.input.lock(); }
+  resume(byKey = false) { if (this.state !== 'paused') return; this.ui.closePause(); this.state = 'play'; this.input.hits.clear(); this.input.keys.clear(); this.releaseTouches(); this.last = performance.now(); this.resumedAt = performance.now(); if (byKey) this.lockOnKeyup = true; else this.input.lock(); }
   releaseTouches() { if (this.input && this.input.releaseTouches) this.input.releaseTouches(); }
   quitToMenu() {
     this.ui.closePause(); this.hud.show(false); $('#touch').classList.add('hidden'); this.missions.abort(); this.police.offDuty(true); this.wanted.clear(true); this.saveGame();

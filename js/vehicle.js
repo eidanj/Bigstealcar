@@ -392,8 +392,8 @@ export class Vehicle {
     if (amount <= 0) return;
     this.health -= amount; if (this.health <= 0 && !this.dead) { this.health = 0; this.dead = true; this.game.onWrecked && this.game.onWrecked(this); }
     // proper hits fold the structure; little ones just dent a panel
-    if (amount >= 40) this.soft.crush(lx, ly, lz, dx, dy, dz, Math.min(0.7, amount * 0.0016 / (this.type.tough || 1)), radius);
-    else this.soft.dent(lx, ly, lz, dx, dy, dz, Math.min(0.06, amount * 0.0014));
+    if (amount >= 28) this.soft.crush(lx, ly, lz, dx, dy, dz, Math.min(1.0, amount * 0.0026 / Math.sqrt(this.type.tough || 1)), radius);
+    else this.soft.dent(lx, ly, lz, dx, dy, dz, Math.min(0.09, amount * 0.0022));
   }
   // world point/normal -> model space dent
   dent(point, normal, amount, radius) {

@@ -128,14 +128,15 @@ function carGeometry() {
   // sides (group 0), ends (group 1), everything else (group 2, vertex coloured): roof, floor, bogies, roof units
   const W2 = 1.45, H0 = 0.35, H1 = 3.7, L2 = CAR_L / 2; const pos = [], nor = [], uv = [], col = [], idx = []; const groups = [[], [], []];
   const q = (g, a, b, c, d, n, c3 = [1, 1, 1], uvs = [0, 1, 0, 1]) => { const o = pos.length / 3; pos.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) { nor.push(...n); col.push(...c3); } uv.push(uvs[0], uvs[2], uvs[1], uvs[2], uvs[1], uvs[3], uvs[0], uvs[3]); groups[g].push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  q(0, [W2, H0, -L2], [W2, H0, L2], [W2, H1, L2], [W2, H1, -L2], [1, 0, 0], undefined, [1, 0, 0, 1]);
-  q(0, [-W2, H0, L2], [-W2, H0, -L2], [-W2, H1, -L2], [-W2, H1, L2], [-1, 0, 0], undefined, [0, 1, 0, 1]);
+  // (bottom-left, bottom-right, top-right, top-left as seen from outside, so they face out)
+  q(0, [W2, H0, L2], [W2, H0, -L2], [W2, H1, -L2], [W2, H1, L2], [1, 0, 0]);
+  q(0, [-W2, H0, -L2], [-W2, H0, L2], [-W2, H1, L2], [-W2, H1, -L2], [-1, 0, 0]);
   q(1, [-W2, H0, L2], [-W2, H1, L2], [W2, H1, L2], [W2, H0, L2].slice(), [0, 0, 1]); // (fixed below)
   pos.splice(pos.length - 12, 12, -W2, H0, L2, W2, H0, L2, W2, H1, L2, -W2, H1, L2); // front: bottom-left, bottom-right, top-right, top-left seen from the front
   q(1, [W2, H0, -L2], [-W2, H0, -L2], [-W2, H1, -L2], [W2, H1, -L2], [0, 0, -1]);
   const roof = [0.86, 0.88, 0.9], under = [0.18, 0.18, 0.2];
   q(2, [-W2, H1, -L2], [-W2, H1, L2], [W2, H1, L2], [W2, H1, -L2], [0, 1, 0], roof); q(2, [-W2, H0, L2], [-W2, H0, -L2], [W2, H0, -L2], [W2, H0, L2], [0, -1, 0], under);
-  const box = (x0, x1, y0, y1, z0, z1, c3) => { q(2, [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0], c3); q(2, [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], c3); q(2, [x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], c3); q(2, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], c3); q(2, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], c3); };
+  const box = (x0, x1, y0, y1, z0, z1, c3) => { q(2, [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0], c3); q(2, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], c3); q(2, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], c3); q(2, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], c3); q(2, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], c3); };
   for (const bz of [-5.8, 5.8]) box(-1.2, 1.2, -0.05, H0, bz - 1.4, bz + 1.4, under);
   box(-0.8, 0.8, H1, H1 + 0.35, -3, 3, [0.75, 0.77, 0.8]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));

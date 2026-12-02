@@ -45,8 +45,8 @@ export class SoftBody {
         const zm = (zs[k] + zs[k2]) / 2, ym = (ys[j] + ys[j2]) / 2;
         const inCab = zm > cab0 && zm < cab1;
         let s, y;
-        if (inCab) { s = ym > belt ? 0.75 : 0.95; y = ym > belt ? 0.04 : 0.07; } // roof pillars bend a bit, the floor and sills barely
-        else { const end = Math.min(Math.abs(zm - zs[0]), Math.abs(zm - zs[nz - 1])); s = end < 0.6 ? 0.45 : 0.62; y = end < 0.6 ? 0.012 : 0.022; } // bumpers fold first, then the crash structure
+        if (inCab) { s = ym > belt ? 0.6 : 0.88; y = ym > belt ? 0.026 : 0.05; } // roof pillars bend, the floor and sills hold better
+        else { const end = Math.min(Math.abs(zm - zs[0]), Math.abs(zm - zs[nz - 1])); s = end < 0.6 ? 0.32 : 0.46; y = end < 0.6 ? 0.006 : 0.013; } // bumpers fold first, then the crash structure (softer)
         S.push(s); Y.push(y * tough);
       }
     }
@@ -118,7 +118,7 @@ export class SoftBody {
     for (let it = 0; it < ITER_RELAX; it++) this.relax(1);
     this.plastic();
     // nothing gets shoved more than the car can physically fold
-    for (let n = 0; n < N; n++) { const ox = P[n * 3] - X[n * 3], oy = P[n * 3 + 1] - X[n * 3 + 1], oz = P[n * 3 + 2] - X[n * 3 + 2]; const d = Math.hypot(ox, oy, oz); if (d > 0.8) { const k = 0.8 / d; P[n * 3] = X[n * 3] + ox * k; P[n * 3 + 1] = X[n * 3 + 1] + oy * k; P[n * 3 + 2] = X[n * 3 + 2] + oz * k; } }
+    for (let n = 0; n < N; n++) { const ox = P[n * 3] - X[n * 3], oy = P[n * 3 + 1] - X[n * 3 + 1], oz = P[n * 3 + 2] - X[n * 3 + 2]; const d = Math.hypot(ox, oy, oz); if (d > 1.15) { const k = 1.15 / d; P[n * 3] = X[n * 3] + ox * k; P[n * 3 + 1] = X[n * 3 + 1] + oy * k; P[n * 3 + 2] = X[n * 3 + 2] + oz * k; } }
     this.deformed = true; this.skin();
   }
   // beams pull back toward their rest lengths; the pinned floor holds still
