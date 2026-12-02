@@ -33,7 +33,7 @@ function ringTex() {
 
 export class Explosives {
   constructor(game) {
-    this.g = game; const sc = game.scene; this.shots = []; this.booms = []; this.burning = []; this.timers = []; this.t = 0;
+    this.g = game; const sc = game.scene; this.shots = []; this.booms = []; this.burning = []; this.engineFires = []; this.timers = []; this.t = 0;
     // fire: puffs drawn additively so they glow
     this.fire = new PointSystem(sc, 700, TX.smokePuff(), THREE.AdditiveBlending);
     // the fireball body: solid puffs (normal blending) so it reads as a real ball of flame even against a bright sky
@@ -258,6 +258,32 @@ export class Explosives {
     if (car.role === 'police') { ch.cop = true; ch.car = null; ch.brain = { mode: 'chase', speed: 4.9 }; g.peds.cops.push(ch); } else g.peds.adopt(ch, 6);
     ch.koT = 6; ch.knock(new V3(car.left.x * 4, 4, car.left.z * 4), 1.2); return ch;
   }
+  // a crash-wrecked (or beaten-up) engine catches fire: smoke, then flames out of the hood, then it blows
+  ignite(car, fuse) {
+    const g = this.g; if (car.isHeli || car.burnt || car.engineFire > 0 || !g.cars.includes(car)) return;
+    car.engineFire = fuse; car.fireAge = 0; this.engineFires.push(car);
+    if (car.ai && car.driver === 'ai' && car !== g.playerCar && !car.ai.busted) { car.ai.pullOver = true; car.ai.pullT = 0; } // pull over and get out
+  }
+  // whoever is driving a burning car gets out and runs for it
+  bail(car) {
+    const g = this.g; const ch = car.driverChar; if (!ch) { if (car.driver === 'ai') car.driver = null; return; }
+    car.driverChar = null; car.driver = null;
+    ch.pos.copy(car.pos).addScaledVector(car.left, car.ex + 0.8);
+    if (car.role === 'police') { ch.state = 'walk'; ch.visible = true; ch.scale = 1; ch.pos.y = g.world.ground(ch.pos.x, ch.pos.z); ch.cop = true; ch.car = null; ch.brain = { mode: 'chase', speed: 4.9 }; g.peds.cops.push(ch); }
+    else { g.peds.adopt(ch, 8); ch.brain.flee = [ch.pos.x - car.pos.x, ch.pos.z - car.pos.z]; }
+  }
+  blowEngine(car) {
+    const g = this.g; const at = car.pos.clone(); at.y += 0.4;
+    if (car.driverChar && car !== g.playerCar) this.eject(car);
+    car.blown = true; this.burn(car);
+    if (!car.dead) { car.health = 0; car.dead = true; g.onWrecked(car); }
+    // the blast comes out of the engine bay: crumple the front, throw the car
+    const t = car.type; const hood = _b.set(0, t.prof.hoodH - car.comH, t.L * 0.32).applyQuaternion(car.quat).add(car.pos);
+    car.dent(hood, _c.set(0, 1, 0).applyQuaternion(car.quat), 260, 1.6); // (the hood buckles upward)
+    car.vel.y += 4.5; car.angVel.x += (Math.random() - 0.5) * 2.5; car.angVel.z += (Math.random() - 0.5) * 2.5; car.wake();
+    if (car === g.playerCar) g.player.hurt(70, 'explosion');
+    this.explode(at, 'car', { src: car });
+  }
   // totaled by a blast: scorched paint and a fire that burns for a while
   burn(car) {
     if (!car.burnt) { car.burnt = true; car.model.repaint(0x17140f); }
@@ -302,6 +328,23 @@ export class Explosives {
       const b = this.booms[i]; b.t += dt; if (b.t > b.smoke) { this.booms.splice(i, 1); continue; }
       if (Math.random() < dt * 26) { const sh = 0.07 + Math.random() * 0.09; fx.smoke.emit(b.p.x + (Math.random() - 0.5) * 2, b.p.y + 1.5 + b.t * 2, b.p.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5), 3 + Math.random() * 2, (Math.random() - 0.5), 5 + Math.random() * 4, 2.4 * b.k, 7 * b.k, sh, sh, sh, 0.85, 0.55); }
       if (b.t < 0.6 && Math.random() < dt * 30) this.fire.emit(b.p.x + (Math.random() - 0.5) * 2, b.p.y + 1 + b.t * 4, b.p.z + (Math.random() - 0.5) * 2, 0, 3, 0, 0.5, 2 * b.k, 3 * b.k, 3, 1.1, 0.25, 0.7, 1.5);
+    }
+    // engine fires: grow from smoke to flames, then the car goes up
+    for (let i = this.engineFires.length - 1; i >= 0; i--) {
+      const car = this.engineFires[i];
+      const sunk = car.pos.y < -0.6 && g.world.ground(car.pos.x, car.pos.z) < -1;
+      if (!g.cars.includes(car) || !(car.engineFire > 0) || car.burnt || sunk) { car.engineFire = 0; this.engineFires.splice(i, 1); continue; }
+      car.fireAge += dt; const f = Math.min(1, car.fireAge / car.engineFire), k = 0.3 + f * 0.9, t = car.type;
+      const at = _a.set((Math.random() - 0.5) * t.W * 0.55, t.prof.hoodH - car.comH + 0.08, t.L * (0.26 + Math.random() * 0.16)).applyQuaternion(car.quat).add(car.pos);
+      const vx = car.vel.x * 0.6, vz = car.vel.z * 0.6;
+      if (Math.random() < dt * 40 * (0.3 + f)) this.fire.emit(at.x, at.y + 0.1, at.z, vx + (Math.random() - 0.5) * 0.6, 1.6 + Math.random() * 1.6 * k, vz + (Math.random() - 0.5) * 0.6, 0.3 + Math.random() * 0.35, 0.6 + f * 0.6, 1.1 + f * 0.9, 3, 1.15, 0.25, 0.75, 1.2);
+      if (f > 0.2 && Math.random() < dt * 22 * f) { const hot = Math.random(); this.ball.emit(at.x, at.y, at.z, vx + (Math.random() - 0.5) * 0.6, 1.4 + Math.random() * 1.2, vz + (Math.random() - 0.5) * 0.6, 0.35 + Math.random() * 0.25, 0.6, 1.0, 2.4 + hot, 0.8 + hot * 0.8, 0.15, 0.8, 1.2); }
+      if (Math.random() < dt * (14 + 16 * f)) { const sh = 0.2 - f * 0.14 + Math.random() * 0.05; fx.smoke.emit(at.x, at.y + 0.6, at.z, vx * 0.5 + (Math.random() - 0.5) * 0.6, 2.4, vz * 0.5 + (Math.random() - 0.5) * 0.6, 3 + Math.random() * 2.5, 0.9, 3.8 + f * 2, sh, sh, sh, 0.62 + f * 0.3, 0.7); }
+      if (Math.random() < dt * 4) g.audio.fire(at, k);
+      if (car.driverChar && car !== g.playerCar && car.speed < 5) this.bail(car);
+      else if (car.driver === 'ai' && !car.driverChar && car.speed < 5) car.driver = null;
+      if (car === g.playerCar) g.hud.help(`~r~Your engine is on fire!~w~ Get out ${g.touch ? '(tap ~y~EXIT~w~)' : '(~y~[F]~w~)'} before it blows!`, 0.3);
+      if (car.fireAge >= car.engineFire) { car.engineFire = 0; this.engineFires.splice(i, 1); this.blowEngine(car); }
     }
     // burning wrecks
     for (let i = this.burning.length - 1; i >= 0; i--) {

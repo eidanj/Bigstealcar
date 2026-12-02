@@ -136,8 +136,8 @@ export class HUD {
     const area = g.world.district(g.focus.x, g.focus.z); if (area !== this.area) { this.area = area; this.areaEl.textContent = area; this.areaT = 4; }
     const mode = g.metro && g.metro.job ? 'train' : car ? (car.isHeli ? 'heli' : car.type.fly ? 'fly' : car.type.tricks ? 'road' : 'car') : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
       h.innerHTML = mode === 'train' ? fmt('<b>METRO</b> [W] power · [S] brake (hold at a stop to back up) · [Space] emergency brake · [F] doors at a platform / clock off elsewhere · [V] camera')
-        : mode === 'heli' ? fmt('<b>HELICOPTER</b> [Space] climb · [Z] sink · [W][S] fly forward / back · [A][D] turn · mouse aim · [LMB] minigun · [F] exit · [V] camera · [M] map')
-        : mode === 'fly' ? fmt('<b>PHANTOM X</b> no speed limiter · double-tap [Space] to fly / land · flying: [Space] climb · [Z] sink · [W][S] thrust · [A][D] turn · [F] exit')
+        : mode === 'heli' ? fmt('<b>HELICOPTER</b> [Space] climb · [Shift] sink · [W][S] fly forward / back · [A][D] turn · mouse aim · [LMB] minigun · [F] exit · [V] camera · [M] map')
+        : mode === 'fly' ? fmt('<b>PHANTOM X</b> no speed limiter · double-tap [Space] to fly / land · flying: [Space] climb · [Shift] sink · [W][S] thrust · [A][D] turn · [F] exit')
         : mode === 'road' ? fmt('<b>ROADSTER</b> [K] jump · [U] [O] kickflip · [Y] suction fan · hold [G] rocket boost · [Space] drift · [F] exit · [H] horn')
         : car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
         : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map'); h.classList.remove('faded'); }

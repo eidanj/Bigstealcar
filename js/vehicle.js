@@ -8,6 +8,7 @@ const V3 = THREE.Vector3; const G = 9.81;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _f = new V3(), _r = new V3(), _n = new V3(), _t = new V3(), _vp = new V3();
 const _qi = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _m3 = new THREE.Matrix4(), _s = new V3();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _zAx = new V3(0, 0, 1), _yAx = new V3(0, 1, 0), _pv = new V3(), _pw = new V3();
 const AX = new V3(1, 0, 0), AY = new V3(0, 1, 0), AZ = new V3(0, 0, 1);
 const GI = { h: 0, nx: 0, ny: 1, nz: 0 };
 const RATIOS = [3.3, 2.15, 1.55, 1.18, 0.94, 0.78], FINAL = 3.5;
@@ -394,6 +395,33 @@ export class Vehicle {
     // proper hits fold the structure; little ones just dent a panel
     if (amount >= 28) this.soft.crush(lx, ly, lz, dx, dy, dz, Math.min(1.0, amount * 0.0026 / Math.sqrt(this.type.tough || 1)), radius);
     else this.soft.dent(lx, ly, lz, dx, dy, dz, Math.min(0.09, amount * 0.0022));
+    if (amount >= 22) this.loosen(amount, lx, lz);
+    // a badly beaten engine catches fire (and, left alone, blows up)
+    if (!this.dead && this.health < 150 && !this.burnt && !(this.engineFire > 0) && !this.isHeli) this.game.explosives.ignite(this, 10 + Math.random() * 4);
+  }
+  splitBumpers() {
+    const m = this.model, S = m.bumpSwap; if (!S || S.split) return; S.split = true;
+    S.all.visible = false; S.no.visible = true; m.bumperF.visible = true; if (m.bumperR) m.bumperR.visible = true;
+    if (this.soft.ready) this.soft.skin(); // (the newly shown meshes pick up the crumple so far)
+  }
+  // hits near the nose or tail work that bumper loose: first it hangs off one clip, then it comes off
+  loosen(amount, lx, lz) {
+    const m = this.model, t = this.type; if (!m.bumperF) return;
+    const end = lz > t.L * 0.27 ? 0 : lz < -t.L * 0.27 ? 1 : -1; if (end < 0) return;
+    if (!this.soft.ready) this.soft.build(); // (bind the skin before anything moves)
+    this.splitBumpers();
+    const mesh = end ? m.bumperR : m.bumperF; if (!mesh || !mesh.visible) return;
+    const B = this.bump || (this.bump = [{ d: 0, side: 0, sag: 0 }, { d: 0, side: 0, sag: 0 }]); const b = B[end];
+    b.d += amount * (t.cls === 'Truck' ? 0.55 : 1) / Math.sqrt(t.tough || 1); if (!b.side) b.side = lx >= 0 ? 1 : -1;
+    if (b.d >= 165) { b.sag = 0; this.game.debris.bumper(this, mesh, end); return; }
+    if (b.d < 60) return;
+    if (!b.box) { mesh.geometry.computeBoundingBox(); b.box = mesh.geometry.boundingBox.clone(); }
+    // pivot on the clip at the far end; the hit side drops and swings out
+    const bb = b.box, hw = (bb.max.x - bb.min.x) / 2, cy = (bb.min.y + bb.max.y) / 2, cz = (bb.min.z + bb.max.z) / 2, s = b.side, fe = end ? -1 : 1;
+    b.sag = Math.min(0.5, 0.12 + (b.d - 60) * 0.0036);
+    _qa.setFromAxisAngle(_zAx, -s * b.sag); _qb.setFromAxisAngle(_yAx, -fe * s * b.sag * 0.3); mesh.quaternion.multiplyQuaternions(_qb, _qa);
+    const P = _pv.set(-s * hw, cy, cz); mesh.position.copy(P).sub(_pw.copy(P).applyQuaternion(mesh.quaternion));
+    b.tip = [s * hw, bb.min.y, cz];
   }
   // world point/normal -> model space dent
   dent(point, normal, amount, radius) {
@@ -401,7 +429,11 @@ export class Vehicle {
     const l = _a.subVectors(point, this.pos).applyQuaternion(_qi); const d = _b.copy(normal).applyQuaternion(_qi);
     this.damage(amount, l.x, l.y + this.comH, l.z, d.x, d.y, d.z, radius);
   }
-  repair() { this.health = 1000; this.dead = false; if (this.soft.ready) this.soft.reset(); else this.model.repair(); if (this.burnt) { this.burnt = false; this.model.repaint(this.color); } this.fireT = 0; this.blown = false; }
+  repair() { this.health = 1000; this.dead = false; if (this.soft.ready) this.soft.reset(); else this.model.repair(); if (this.burnt) { this.burnt = false; this.model.repaint(this.color); } this.fireT = 0; this.blown = false; this.engineFire = 0;
+    const S = this.model.bumpSwap; if (S) { S.split = false; S.all.visible = true; S.no.visible = false; }
+    for (const b of [this.model.bumperF, this.model.bumperR]) if (b) { b.visible = !S; b.position.set(0, 0, 0); b.quaternion.identity(); }
+    this.bump = null;
+  }
   dispose() {
     this.game.scene.remove(this.group);
     for (const w of this.wheels) this.game.wheels.release(w.inst);

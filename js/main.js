@@ -27,6 +27,7 @@ import { UI } from './ui.js';
 import { Weapons } from './weapons.js';
 import { Explosives } from './explosives.js';
 import { Destruct } from './destruct.js';
+import { Debris } from './debris.js';
 import { Metro } from './train.js';
 import { Medic } from './medic.js';
 import { Heli } from './heli.js';
@@ -84,7 +85,7 @@ class Game {
     this.wanted = new Wanted(this); this.missions = new Missions(this); this.pickups = new Pickups(this); this.stunts = new Stunts(this);
     this.rig = new CameraRig(this.camera, this); this.rig.setMode('menu'); this.rig.blend = 1;
     this.props.onBreak = (rec, speed) => this.onPropBreak(rec, speed);
-    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
+    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.debris = new Debris(this); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this);
@@ -370,6 +371,7 @@ class Game {
     }
   }
   onWrecked(car) {
+    if (!car.isHeli && !car.burnt) this.explosives.ignite(car, 5 + Math.random() * 3); // totaled in a crash: the engine catches fire
     if (car.personal && car.garage) { car.garage.wrecked = true; this.saveGame(); } // (still yours: $200 to fix, here or at the dealer)
     if (car === this.playerCar) { this.hud.big(car.personal ? 'TOTALED' : 'WRECKED', car.personal ? `Repair it for $200: ${this.touch ? 'tap FLIP' : 'press R'}.` : 'Engine destroyed. Find another ride.', 'wrecked', 2.6); this.audio.crash(car.pos, 1.2); }
     else if (car.personal) this.hud.help(`Your ~y~${car.type.name}~w~ got totaled. Walk up to it and press ~b~[F]~w~ to repair it for ~g~$200~w~.`, 4);
@@ -447,7 +449,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.metro.update(dt); this.medic.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.metro.update(dt); this.medic.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
@@ -527,6 +529,11 @@ class Game {
         if (puff && w.slip > 5.5 && dist < 90) fx.smokeAt(w.cp.x, w.cp.y + 0.2, w.cp.z, car.vel.x * 0.15, 0.2, car.vel.z * 0.15, 1.1, 0.88, Math.min(0.5, (w.slip - 5) * 0.06), 1.8);
       } else fx.skid(key, 0, 0, 0, 0, 0, 0, 0);
     }
+    if (car.bump && puff && car.speed > 5) for (let e = 0; e < 2; e++) { // a bumper hanging off one clip scrapes the road
+      const b = car.bump[e]; if (!b.sag || b.sag < 0.3 || !b.tip) continue; const m = e ? car.model.bumperR : car.model.bumperF; if (!m || !m.visible) continue;
+      const p = new V3(b.tip[0], b.tip[1], b.tip[2]).applyQuaternion(m.quaternion).add(m.position); p.y -= car.comH; p.applyQuaternion(car.quat).add(car.pos);
+      if (p.y - this.world.ground(p.x, p.z) < 0.25) { fx.sparksAt(p, 3, null, 2 + car.speed * 0.15, 0.9); if (car === this.playerCar) this.scraping = 1; }
+    }
     if (car.health < 420 && puff && Math.random() < 0.6) {
       const p = new V3(0, t.prof.hoodH - car.comH + 0.1, t.L * 0.32).applyQuaternion(car.quat).add(car.pos); const sh = car.health < 160 ? 0.18 : 0.6;
       fx.smokeAt(p.x, p.y, p.z, car.vel.x * 0.3, 1.2, car.vel.z * 0.3, 0.8, sh, 0.5, 2.4);
@@ -535,16 +542,16 @@ class Game {
   // helicopters, the flying car and the roadster's tricks
   specialControls(dt, car) {
     const inp = this.input, t = car.type, c = car.ctrl;
-    const up = inp.down('Space'), down = inp.down('KeyZ', 'ControlLeft', 'ControlRight');
+    const up = inp.down('Space'), down = inp.down('KeyZ', 'ControlLeft', 'ControlRight') || ((car.isHeli || car.flying) && inp.down('ShiftLeft', 'ShiftRight'));
     c.lift = up && !down ? 1 : down && !up ? -1 : 0;
     if (car.isHeli) {
       c.handbrake = false;
       if (car.type.gun) car.gun(dt, inp.down('Mouse0') && this.lockControls <= 0);
-      if (!this._heliTold) { this._heliTold = true; this.hud.help(this.touch ? 'Helicopter: hold ~y~UP~w~ to lift off, GAS / BRAKE tilt forward / back, the arrows turn. ~r~FIRE~w~ shoots the minigun.' : 'Helicopter: hold ~y~[Space]~w~ to climb, ~y~[Z]~w~ to sink, [W][S] fly forward / back, [A][D] turn. Aim with the mouse, ~r~[LMB]~w~ fires the minigun.', 7); }
+      if (!this._heliTold) { this._heliTold = true; this.hud.help(this.touch ? 'Helicopter: hold ~y~UP~w~ to lift off, GAS / BRAKE tilt forward / back, the arrows turn. ~r~FIRE~w~ shoots the minigun.' : 'Helicopter: hold ~y~[Space]~w~ to climb, ~y~[Shift]~w~ to sink, [W][S] fly forward / back, [A][D] turn. Aim with the mouse, ~r~[LMB]~w~ fires the minigun.', 7); }
       return;
     }
     if (t.fly) { // double-tap Space: take off / land
-      if (inp.hit('Space')) { if (this.t - (this._spaceT || -9) < 0.35) { if (car.setFlying(!car.flying)) { this.audio.beep(); this.hud.help(car.flying ? 'Flying! Hold ~y~' + (this.touch ? 'UP' : '[Space]') + '~w~ to climb, ~y~' + (this.touch ? 'DOWN' : '[Z]') + '~w~ to sink. Double-tap again to land.' : 'Landing gear down.', 3); } this._spaceT = -9; } else this._spaceT = this.t; }
+      if (inp.hit('Space')) { if (this.t - (this._spaceT || -9) < 0.35) { if (car.setFlying(!car.flying)) { this.audio.beep(); this.hud.help(car.flying ? 'Flying! Hold ~y~' + (this.touch ? 'UP' : '[Space]') + '~w~ to climb, ~y~' + (this.touch ? 'DOWN' : '[Shift]') + '~w~ to sink. Double-tap again to land.' : 'Landing gear down.', 3); } this._spaceT = -9; } else this._spaceT = this.t; }
       if (car.flying) c.handbrake = false;
       else if (!this._flyTold) { this._flyTold = true; this.hud.help(`The ~y~${t.name}~w~ has no speed limiter. ${this.touch ? 'Double-tap DRIFT' : 'Double-tap [Space]'} to fly.`, 5); }
     }

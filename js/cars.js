@@ -245,7 +245,8 @@ export class CarFactory {
     const cabW = W * (t.cls === 'Truck' ? 0.94 : 0.86); const tap = boxy ? 0.05 : 0.14; const cabin = extrudeSide(cabinShape(t), cabW, t, p.beltH, tap, 8, Hc);
     const topHalf = (cabW / 2) * (1 - tap) + 0.01;
     const paint = [], trim = [], chrome = [], plates = [], steel = [];
-    const bump = t.chromeBumper ? chrome : t.cls === 'Truck' ? steel : trim;
+    // bumpers are their own meshes so a hard crash can knock them loose and off
+    const bumpF = [], bumpR = []; const bumpMat = t.chromeBumper ? 'chrome' : t.cls === 'Truck' ? 'steel' : 'trim';
     // roof panel
     const roofLen = (p.rf - p.rr) - 0.05;
     if (!t.cargo) paint.push(new RoundedBoxGeometry(topHalf * 2, 0.06, roofLen, 2, 0.025).translate(0, Hc - BS - 0.005, (p.rf + p.rr) / 2));
@@ -276,11 +277,11 @@ export class CarFactory {
     if (LF.r.k !== 'bumper') { const r = LF.r; const tT = p.tailH - r.ty; for (const sx of [-1, 1]) trim.push(new THREE.BoxGeometry(r.k === 'vert' ? r.tw + 0.03 : r.tw + 0.03, r.th + 0.02, 0.05).translate(sx * (W / 2 - (r.k === 'vert' ? 0.04 : 0.07) - r.tw / 2), tT - r.th / 2, -L / 2 + 0.005)); }
     // bumpers, grille backing, plate, exhaust
     const bh = t.cls === 'Truck' ? 0.34 : 0.2, by = t.clear + (t.cls === 'Truck' ? 0.24 : 0.15);
-    bump.push(new RoundedBoxGeometry(W * (t.cls === 'Truck' ? 1.0 : 0.96), bh, 0.22, 2, 0.06).translate(0, by, L / 2 - 0.08));
+    bumpF.push(new RoundedBoxGeometry(W * (t.cls === 'Truck' ? 1.0 : 0.96), bh, 0.22, 2, 0.06).translate(0, by, L / 2 - 0.08));
     if (LF.r.k === 'bumper') { // trucks: steel rear bar carrying the lamps, and an underride guard
       const yc = (t.box ? t.box.y0 : p.deckH) - 0.24; steel.push(new THREE.BoxGeometry(W - 0.06, 0.26, 0.1).translate(0, yc, -L / 2 - 0.02)); steel.push(new THREE.BoxGeometry(W * 0.86, 0.14, 0.12).translate(0, t.clear + 0.18, -L / 2 + 0.25));
       for (const sx of [-0.4, 0.4]) steel.push(new THREE.BoxGeometry(0.08, yc - t.clear - 0.2, 0.08).translate(sx * W, (yc + t.clear + 0.2) / 2, -L / 2 + 0.25));
-    } else bump.push(new RoundedBoxGeometry(W * 0.96, 0.2, 0.22, 2, 0.06).translate(0, t.clear + 0.15, -L / 2 + 0.08));
+    } else bumpR.push(new RoundedBoxGeometry(W * 0.96, 0.2, 0.22, 2, 0.06).translate(0, t.clear + 0.15, -L / 2 + 0.08));
     { const G = LF.g; trim.push(new THREE.BoxGeometry(G.gx * 2 + 0.04, G.gy1 - G.gy0 + 0.03, 0.05).translate(0, (G.gy0 + G.gy1) / 2, L / 2 + 0.003)); chrome.push(new THREE.BoxGeometry(G.gx * 2 + 0.02, 0.012, 0.02).translate(0, G.gy1 + 0.012, L / 2 + 0.03)); }
     const plateY = LF.r.k === 'bumper' ? (t.box ? t.box.y0 : p.deckH) - 0.24 : t.clear + 0.38;
     plates.push(new THREE.PlaneGeometry(0.52, 0.12 * 2.1 * 0.5 + 0.02).rotateY(Math.PI).translate(0, plateY, -L / 2 - (LF.r.k === 'bumper' ? 0.08 : 0.035)));
@@ -324,8 +325,13 @@ export class CarFactory {
       const sx = W / 2 - 0.16, zc = t.cabZ - 0.12; chrome.push(new THREE.CylinderGeometry(0.06, 0.06, Hc - 0.7, 10).translate(sx, 0.7 + (Hc - 0.7) / 2 + 0.25, zc));
       steel.push(new THREE.BoxGeometry(0.5, 0.18, 0.7).translate(-W / 2 + 0.35, t.clear + 0.45, t.cabZ - 0.6)); // fuel tank / steps
     }
+    // intact cars draw their bumpers inside the trim (no extra draw calls); the first hard hit swaps in the
+    // same trim without them plus the two bumpers as meshes of their own
+    const hostArr = bumpMat === 'chrome' ? chrome : bumpMat === 'steel' ? steel : trim; const hostNo = hostArr.length ? mergeAll(hostArr) : null;
+    const withB = (arr) => arr === hostArr ? mergeAll([...arr, ...bumpF, ...bumpR]) : arr.length ? mergeAll(arr) : null;
     const out = { body, cabin, topHalf, walls, box,
-      paint: paint.length ? mergeAll(paint) : null, trim: mergeAll(trim), chrome: mergeAll(chrome), steel: steel.length ? mergeAll(steel) : null, lamps: lamp.build(), plates: mergeAll(plates) };
+      paint: paint.length ? mergeAll(paint) : null, trim: withB(trim), chrome: withB(chrome), steel: withB(steel), lamps: lamp.build(), plates: mergeAll(plates),
+      bumpF: mergeAll(bumpF), bumpR: bumpR.length ? mergeAll(bumpR) : null, bumpMat, hostNo };
     if (t.lightbar) {
       out.barBase = new RoundedBoxGeometry(1.1, 0.1, 0.3, 2, 0.03).translate(0, Hc + 0.04, (p.rf + p.rr) / 2 + 0.1);
       out.barR = new RoundedBoxGeometry(0.46, 0.09, 0.24, 2, 0.03).translate(0.27, Hc + 0.12, (p.rf + p.rr) / 2 + 0.1);
@@ -348,9 +354,14 @@ export class CarFactory {
     const roof = P.paint ? new THREE.Mesh(P.paint, this.paintMat(roofCol)) : null; if (roof) model.add(roof);
     const walls = P.walls ? new THREE.Mesh(P.walls, [this.sideMat(t, col, wear), this.paintMat(col)]) : null; if (walls) model.add(walls);
     const boxM = P.box ? new THREE.Mesh(P.box, this.boxMat()) : null; if (boxM) model.add(boxM);
-    if (P.steel) model.add(new THREE.Mesh(P.steel, this.steel));
+    const steelM = P.steel ? new THREE.Mesh(P.steel, this.steel) : null; if (steelM) model.add(steelM);
     const lampMat = this.lampMat(t);
-    model.add(new THREE.Mesh(P.trim, this.trim), new THREE.Mesh(P.chrome, this.chrome), new THREE.Mesh(P.lamps, lampMat), new THREE.Mesh(P.plates, this.plate));
+    const trimM = new THREE.Mesh(P.trim, this.trim), chromeM = new THREE.Mesh(P.chrome, this.chrome);
+    model.add(trimM, chromeM, new THREE.Mesh(P.lamps, lampMat), new THREE.Mesh(P.plates, this.plate));
+    const bumperF = new THREE.Mesh(P.bumpF, this[P.bumpMat]), bumperR = P.bumpR ? new THREE.Mesh(P.bumpR, this[P.bumpMat]) : null;
+    const hostAll = P.bumpMat === 'chrome' ? chromeM : P.bumpMat === 'steel' ? steelM : trimM, hostNo = new THREE.Mesh(P.hostNo, this[P.bumpMat]);
+    for (const o of [bumperF, bumperR, hostNo]) if (o) { o.visible = false; model.add(o); }
+    const bumpSwap = { all: hostAll, no: hostNo, split: false };
     let barR = null, barB = null;
     if (P.barBase) {
       model.add(new THREE.Mesh(P.barBase, this.trim));
@@ -381,7 +392,7 @@ export class CarFactory {
     };
     const repair = () => { body.geometry.attributes.position.array.set(orig.body); body.geometry.attributes.position.needsUpdate = true; cabin.geometry.attributes.position.array.set(orig.cabin); cabin.geometry.attributes.position.needsUpdate = true; };
     const repaint = (c) => { const m = [this.sideMat(t, c), this.paintMat(c)]; body.material = m; if (walls) walls.material = m; if (roof) roof.material = this.paintMat(t.livery === 'police' ? 0xf2f2f2 : c); };
-    return { group: g, model, body, cabin, lamps: lampMat.userData.uL.value, lampMat, barR, barB, deform, repair, repaint, color: col, wear };
+    return { group: g, model, body, cabin, lamps: lampMat.userData.uL.value, lampMat, barR, barB, bumperF, bumperR, bumpSwap, deform, repair, repaint, color: col, wear };
   }
 }
 // textured lamp quads with a per-vertex function id (lfn) for the lamp shader

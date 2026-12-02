@@ -162,6 +162,7 @@ export class SoftBody {
     const D = this.D, P = this.P, X = this.X; for (let i = 0; i < D.length; i++) D[i] = P[i] - X[i];
     // corner offsets of a cell in node indices: +i, +j (3 nodes), +k (9 nodes)
     for (const s of this.skins) {
+      if (!s.mesh.visible) continue; // (a bumper that came off, or the trim it was swapped out of)
       const a = s.pos.array, o = s.orig, d = s.dent, B = s.base, f = s.frac;
       for (let v = 0; v < s.n; v++) {
         const v3 = v * 3, u = f[v3], w = f[v3 + 1], t = f[v3 + 2], u1 = 1 - u, w1 = 1 - w, t1 = 1 - t;

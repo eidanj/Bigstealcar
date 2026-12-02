@@ -33,8 +33,8 @@ const TIPS = [
 const CONTROLS = [
   ['On foot', [['W A S D', 'Move'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['F / E', 'Enter or steal a car'], ['Mouse', 'Look around']]],
   ['Driving', [['W / S', 'Accelerate / brake & reverse'], ['A / D', 'Steer'], ['Space', 'Handbrake drift'], ['F / E', 'Exit (bail out at speed)'], ['H', 'Horn'], [', / .', 'Left / right turn signal'], ['/', 'Hazard lights'], ['Q', 'Radio station'], ['V', 'Camera view'], ['C', 'Look behind'], ['R', 'Flip car upright'], ['W S A D in the air', 'Flip and roll']]],
-  ['Helicopter', [['Space / Z', 'Climb / sink'], ['W / S', 'Fly forward / back'], ['A / D', 'Turn'], ['Mouse + left click', 'Aim and fire the minigun'], ['Right mouse / V', 'Turret camera']]],
-  ['Phantom X · Roadster', [['Double-tap Space', 'Phantom X: fly / land (Space climb, Z sink)'], ['K', 'Roadster: jump'], ['U / O', 'Roadster: kickflip left / right'], ['Y', 'Roadster: suction fan'], ['Hold G', 'Roadster: rocket boost']]],
+  ['Helicopter', [['Space / Shift', 'Climb / sink (Z works too)'], ['W / S', 'Fly forward / back'], ['A / D', 'Turn'], ['Mouse + left click', 'Aim and fire the minigun'], ['Right mouse / V', 'Turret camera']]],
+  ['Phantom X · Roadster', [['Double-tap Space', 'Phantom X: fly / land (Space climb, Shift sink)'], ['K', 'Roadster: jump'], ['U / O', 'Roadster: kickflip left / right'], ['Y', 'Roadster: suction fan'], ['Hold G', 'Roadster: rocket boost']]],
   ['Weapons', [['Left mouse', 'Punch / shoot / throw'], ['Right mouse', 'Aim (sniper: scope · grenades: shows the arc)'], ['1-9, 0, -, = / wheel', 'Switch weapon'], ['R', 'Reload (C-4: detonate)'], ['B', 'Detonate C-4 (also from a car)'], ['F at a counter', 'Shop at Blast Barn']]],
   ['Police job', [['F at the station door', 'Join / start or end a shift'], ['H (tap)', 'Lights and siren in a cruiser'], ['H (hold)', 'Horn'], ['Right mouse at a suspect', 'Hold them at gunpoint'], ['Sprint into a runner', 'Tackle'], ['F next to a suspect', 'Arrest / write a ticket']]],
   ['Car dealership', [['F at the sales desk', 'Buy cars, deliver your own']]],
