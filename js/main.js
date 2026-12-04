@@ -380,7 +380,7 @@ class Game {
 
   busted() {
     if (this.state !== 'play') return; this.state = 'busted'; this.cinematic = 'busted'; this.timeScale = 0.35; this.stats.busted++;
-    const fee = Math.min(this.cash, Math.max(100, Math.round(this.cash * 0.1)));
+    const stars = Math.max(1, this.wanted.stars | 0); const fee = Math.min(this.cash, Math.max(100, Math.min(Math.round(this.cash * 0.1), 1500 * stars))); // 10% of your cash, capped at $1,500 a star
     this.hud.big('BUSTED', fee ? `Bail paid: ~r~-${fmtMoney(fee)}` : '', 'busted', 4.4); this.audio.busted(); this.missions.abort();
     for (const a of new Set(Object.values(this.weapons.ammo))) a.res = Math.floor(a.res / 2); this.weapons.armor = 0; // the cops keep half your ammo
     setTimeout(() => this.respawn('police', fee), 4300);
@@ -467,7 +467,10 @@ class Game {
     // bust checks
     this.bustT = Math.max(0, this.bustT - dt);
     if (play && this.playerCar && this.wanted.stars > 0) {
-      const car = this.playerCar; const pinned = car.speed < 1.4 && this.cars.some((c) => c.role === 'police' && !c.dead && Math.hypot(c.pos.x - car.pos.x, c.pos.z - car.pos.z) < 7.5);
+      const car = this.playerCar;
+      // only a car sitting on the road with cruisers right beside it (same level) is boxed in; hovering over them in a heli or flying car isn't
+      const onRoad = !car.flying && car.grounded > 0 && (!car.isHeli || car.pos.y - this.world.ground(car.pos.x, car.pos.z) < 2.5);
+      const pinned = onRoad && car.speed < 1.4 && this.cars.some((c) => c.role === 'police' && !c.dead && Math.abs(c.pos.y - car.pos.y) < 2.5 && Math.hypot(c.pos.x - car.pos.x, c.pos.z - car.pos.z) < 7.5);
       if (pinned) { this.carBustT += dt; if (this.carBustT > 1) this.hud.help(`~r~You're boxed in!~w~ Get moving! ${Math.max(0, 3.5 - this.carBustT).toFixed(1)}`, 0.2); if (this.carBustT > 3.5) this.busted(); } else this.carBustT = Math.max(0, this.carBustT - dt * 2);
     } else this.carBustT = 0;
     // world + lighting
