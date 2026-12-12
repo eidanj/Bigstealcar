@@ -125,6 +125,10 @@ export class UI {
     slider('volume', 'Master volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}`); slider('music', 'Radio & music', 0, 1, 0.05, (v) => `${Math.round(v * 100)}`);
     slider('sens', 'Look sensitivity', 0.3, 3, 0.1, (v) => v.toFixed(1)); pick('invertY', 'Invert look');
     slider('fov', 'Field of view', 50, 80, 1, (v) => `${v}°`); pick('units', 'Speed units'); pick('showFps', 'Show FPS'); pick('touch', 'Touch controls');
+    // testing: the I + C cheat as a button, for phones
+    const cash = el('div', 'setRow'); cash.innerHTML = '<span>Test money</span><button class="cashBtn">+ $200,000</button>'; const cb = cash.querySelector('button');
+    cb.onclick = () => { g.addCash(200000); g.saveGame(); g.audio.chime ? g.audio.chime(true) : g.audio.ui(); this.header(); cb.textContent = 'ADDED!'; cb.classList.add('done'); clearTimeout(cb._t); cb._t = setTimeout(() => { cb.textContent = '+ $200,000'; cb.classList.remove('done'); }, 1200); };
+    root.appendChild(cash);
   }
   syncSettings(except) { for (const r of document.querySelectorAll('.setRow')) if (r !== except && r._upd) r._upd(); }
 
