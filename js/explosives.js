@@ -344,7 +344,7 @@ export class Explosives {
       if (Math.random() < dt * 4) g.audio.fire(at, k);
       if (car.driverChar && car !== g.playerCar && car.speed < 5) this.bail(car);
       else if (car.driver === 'ai' && !car.driverChar && car.speed < 5) car.driver = null;
-      if (car === g.playerCar) g.hud.help(`~r~Your engine is on fire!~w~ Get out ${g.touch ? '(tap ~y~EXIT~w~)' : '(~y~[F]~w~)'} before it blows!`, 0.3);
+      if (car === g.playerCar) g.hud.help(car.personal && car.dead ? `~r~Your engine is on fire!~w~ Repair it ${g.touch ? '(tap ~y~REPAIR~w~' : '(~y~[R]~w~'}, ~g~$200~w~) or get out before it blows!` : `~r~Your engine is on fire!~w~ Get out ${g.touch ? '(tap ~y~EXIT~w~)' : '(~y~[F]~w~)'} before it blows!`, 0.3);
       if (car.fireAge >= car.engineFire) { car.engineFire = 0; this.engineFires.splice(i, 1); this.blowEngine(car); }
     }
     // burning wrecks

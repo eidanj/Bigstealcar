@@ -390,7 +390,7 @@ class Game {
   onWrecked(car) {
     if (!car.isHeli && !car.burnt) this.explosives.ignite(car, 5 + Math.random() * 3); // totaled in a crash: the engine catches fire
     if (car.personal && car.garage) { car.garage.wrecked = true; this.saveGame(); } // (still yours: $200 to fix, here or at the dealer)
-    if (car === this.playerCar) { this.hud.big(car.personal ? 'TOTALED' : 'WRECKED', car.personal ? `Repair it for $200: ${this.touch ? 'tap FLIP' : 'press R'}.` : 'Engine destroyed. Find another ride.', 'wrecked', 2.6); this.audio.crash(car.pos, 1.2); }
+    if (car === this.playerCar) { this.hud.big(car.personal ? 'TOTALED' : 'WRECKED', car.personal ? `Repair it for $200: ${this.touch ? 'tap REPAIR' : 'press R'}.` : 'Engine destroyed. Find another ride.', 'wrecked', 2.6); this.audio.crash(car.pos, 1.2); }
     else if (car.personal) this.hud.help(`Your ~y~${car.type.name}~w~ got totaled. Walk up to it and press ~b~[F]~w~ to repair it for ~g~$200~w~.`, 4);
   }
   bustProgress(dt) { this.bustT += dt * 2; if (this.bustT > 2.4) this.busted(); }
@@ -613,7 +613,7 @@ class Game {
       if (inp.hit('Comma')) car.setSignal('L'); if (inp.hit('Period')) car.setSignal('R'); if (inp.hit('Slash')) car.hazard = !car.hazard;
       if (inp.hit('KeyR') && !car.isHeli) { if (car.dead && car.personal) this.dealer.repairWreck(car); else if (car.up.y < 0.6 || car.speed < 3) car.flip(); }
       this.specialControls(dt, car);
-      if (car.dead && car.personal) this.hud.help(`Totaled. ${this.touch ? 'Tap [FLIP]' : 'Press [R]'} to repair it for ~g~$200~w~.`, 0.3);
+      if (car.dead && car.personal) this.hud.help(`Totaled. ${this.touch ? 'Tap ~y~REPAIR~w~' : 'Press [R]'} to repair it for ~g~$200~w~.`, 0.3);
       else if (car.upsideT > 1.5) this.hud.help(this.touch ? 'Tap [FLIP] to put your car back on its wheels.' : 'Press [R] to flip your car back over.', 0.3);
       if (inp.down('KeyH')) for (const h of this.peds.list) if (h.state === 'walk' && Math.hypot(h.pos.x - car.pos.x, h.pos.z - car.pos.z) < 14 && Math.random() < 0.02) { if (Math.random() < 0.5) h.wave = 1.2; else h.panic = 1.2; }
     } else if (this.metro.job) { /* driving a train: Metro.drive reads the controls */ }

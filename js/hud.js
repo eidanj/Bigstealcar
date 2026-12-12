@@ -148,7 +148,10 @@ export class HUD {
     const duty = g.police.dutyText() || (g.medic ? g.medic.dutyText() : ''); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
     this.mapT = (this.mapT || 0) - dt; if (this.mapT <= 0) { this.mapT = 1 / 30 - 0.004; this.drawMinimap(); if (car) this.drawSpeedo(car); } // (30 redraws a second is plenty for the map and dial)
     this.spC.parentElement.classList.toggle('hidden', !car);
-    const flip = !!car && (car.upsideT > 0.6 || (car.up.y < 0.75 && car.speed < 3)); if (flip !== this._flip) { this._flip = flip; document.body.classList.toggle('canflip', flip); }
+    // the touch FLIP button: shown when the car is on its roof, or as REPAIR when your own car is totaled
+    const fix = !!car && !car.isHeli && car.dead && car.personal;
+    const flip = !!car && (fix || car.upsideT > 0.6 || (car.up.y < 0.75 && car.speed < 3)); const fk = flip ? (fix ? 'fix' : 'flip') : '';
+    if (fk !== this._flip) { this._flip = fk; document.body.classList.toggle('canflip', flip); const fb = document.querySelector('#touch .flip'); if (fb) fb.textContent = fix ? 'REPAIR $200' : 'FLIP'; }
   }
   weapon(flash) {
     const W = this.g.weapons; const hc = this.g.playerCar && this.g.playerCar.isHeli && this.g.playerCar.type.gun;
