@@ -146,7 +146,8 @@ export class HUD {
         : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map'); h.classList.remove('faded'); }
     if (this.modeT > 0) { this.modeT -= dt; if (this.modeT <= 0) document.getElementById('modeHint').classList.add('faded'); }
     const duty = g.police.dutyText() || (g.medic ? g.medic.dutyText() : ''); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
-    this.drawMinimap(); if (car) this.drawSpeedo(car); this.spC.parentElement.classList.toggle('hidden', !car);
+    this.mapT = (this.mapT || 0) - dt; if (this.mapT <= 0) { this.mapT = 1 / 30 - 0.004; this.drawMinimap(); if (car) this.drawSpeedo(car); } // (30 redraws a second is plenty for the map and dial)
+    this.spC.parentElement.classList.toggle('hidden', !car);
     const flip = !!car && (car.upsideT > 0.6 || (car.up.y < 0.75 && car.speed < 3)); if (flip !== this._flip) { this._flip = flip; document.body.classList.toggle('canflip', flip); }
   }
   weapon(flash) {

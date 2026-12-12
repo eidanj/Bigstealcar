@@ -175,6 +175,7 @@ class Game {
     this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight);
   }
   resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight); this.composer && this.composer.setSize(innerWidth, innerHeight); this.hud && this.hud.resize(); }
+  fpsCap() { const f = this.settings.fps; if (f === 'auto' || f == null) return this.touch && this.settings.quality === 'low' ? 30 : 60; return +f || 0; }
   applySettings(key) {
     const s = this.settings; localStorage.setItem('bsc_settings', JSON.stringify(s));
     if (key === 'all' || key === 'quality') {
@@ -640,6 +641,9 @@ class Game {
   }
   frame(now) {
     requestAnimationFrame((t) => this.frame(t));
+    // frame-rate cap (battery): skip display refreshes until it's time for the next frame; menus over a still scene barely redraw
+    const still = this.state === 'paused' || (this.state === 'shop' && this.shopKind !== 'mods');
+    const cap = still ? 10 : this.fpsCap(); if (cap && this.lastDraw != null && now - this.lastDraw < 1000 / cap - 3 && now >= this.lastDraw) return; this.lastDraw = now;
     let dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (!(dt > 0)) dt = 1 / 60;
     this.fps = damp(this.fps || 60, 1 / dt, 3, dt); this.frameN++;
     const inplay = this.state === 'play'; if (inplay !== this._inplay) { this._inplay = inplay; document.body.classList.toggle('inplay', inplay); if (!inplay) this.releaseTouches(); }
