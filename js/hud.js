@@ -2,14 +2,15 @@
 import { CITY, WEAPONS } from './config.js';
 import { $, clamp, fmtMoney } from './util.js';
 import { inset as insetPoly } from './world.js';
+const AUTOPILOT_NAMES = { chill: 'CHILL', normal: 'NORMAL', taxi: 'NY TAXI' };
 
 const { HALF, RW, LIMIT, P, NB, SLAB } = CITY;
 const EXT = 960; // map extent (m): covers the beach out west and the port down south
 const BASEK = 0.904; // the minimap's old px per metre (zoom is relative to it)
 
-export function fmt(s) { // GTA-style colour codes: ~y~ yellow, ~g~ green, ~r~ red, ~b~ blue, ~w~ white; [F] key caps
+export function fmt(s) { // GTA-style colour codes: ~y~ yellow, ~g~ green, ~r~ red, ~b~ blue, ~o~ orange, ~w~ white; [F] key caps
   let out = '', open = false;
-  const parts = String(s).replace(/\[([^\[\]~<>]{1,6})\]/g, '<kbd>$1</kbd>').split(/~([ygrbw])~/);
+  const parts = String(s).replace(/\[([^\[\]~<>]{1,6})\]/g, '<kbd>$1</kbd>').split(/~([ygrbwo])~/);
   for (let i = 0; i < parts.length; i++) {
     if (i % 2 === 0) out += parts[i];
     else { if (open) out += '</span>'; open = parts[i] !== 'w'; if (open) out += `<span class="c-${parts[i]}">`; }
@@ -119,15 +120,17 @@ export class HUD {
     const W = g.weapons; this.armorBar.style.width = `${clamp(W.armor, 0, 100)}%`; this.armorBar.parentElement.style.opacity = W.armor > 0 ? 1 : 0.25;
     // crosshair + weapon readout
     const foot = !car && g.player.char.state === 'walk'; const gun = !W.w.melee;
-    const heli = !!(car && car.isHeli), armed = heli && !!car.type.gun, flying = !!(car && car.flying), road = !!(car && car.type.tricks);
+    const heli = !!(car && car.isHeli), armed = (heli && !!car.type.gun) || !!(car && g.carMods.armed(car)), flying = !!(car && car.flying), road = !!(car && car.type.tricks);
     const mk = `${heli}${armed}${flying}${road}`; if (mk !== this._mk) { this._mk = mk; const B = document.body.classList; B.toggle('heli', heli); B.toggle('armed', armed); B.toggle('flying', flying); B.toggle('roadster', road); }
     this.cross.classList.toggle('hidden', !((foot && !W.scoped) || armed) || g.cinematic); this.cross.classList.toggle('melee', !gun && !armed);
     // altitude / boost / grip line above the speedo
     let vs = '';
-    if (heli || flying) vs = `ALT ${Math.max(0, Math.round(car.pos.y - car.comH - g.world.ground(car.pos.x, car.pos.z)))} m${heli && car.rotorRate < 0.95 && car.driver ? ` · ROTOR ${Math.round(car.rotorRate * 100)}%` : ''}`;
+    if (g.autopilot && car) { const ap = g.autopilot, d = ap.remaining, mph = g.settings.units === 'mph'; vs = `<span style="color:#7fd1ff">AUTOPILOT · ${AUTOPILOT_NAMES[ap.mode]}</span> · ${mph ? (d / 1609).toFixed(1) + ' mi' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`; }
+    else if (heli || flying) vs = `ALT ${Math.max(0, Math.round(car.pos.y - car.comH - g.world.ground(car.pos.x, car.pos.z)))} m${heli && car.rotorRate < 0.95 && car.driver ? ` · ROTOR ${Math.round(car.rotorRate * 100)}%` : ''}`;
     else if (road) vs = `${car.fan ? '<span style="color:#7fe08a">GRIP ON</span> · ' : ''}BOOST<i><b style="width:${Math.round((car.boostFuel ?? 1) * 100)}%"></b></i>`;
     if (vs !== this._vs) { this._vs = vs; const e = $('#vstat'); e.innerHTML = vs; e.classList.toggle('hidden', !vs); }
     if (road) { const gb = document.querySelector('#touch .grip'); if (gb && gb.classList.contains('on2') !== !!car.fan) gb.classList.toggle('on2', !!car.fan); }
+    { const ap = !!(car && car.typeKey === 'volt' && car.mods && car.mods.autopilot); const on = ap && !!g.autopilot; const k = `${ap}${on}`; if (k !== this._apk) { this._apk = k; const b = $('#apBtn'); b.classList.toggle('hidden', !ap); b.classList.toggle('on', on); b.innerHTML = on ? 'AUTOPILOT <b>ON</b>' : `AUTOPILOT${g.touch ? '' : ' <kbd>Shift</kbd>+<kbd>A</kbd>'}`; } }
     if (W.scoped !== this._scoped) { this._scoped = W.scoped; document.body.classList.toggle('scoped', W.scoped); }
     if (gun) this.cross.style.setProperty('--g', `${6 + (W.bloom * 22 + (g.player.char.speed > 1 ? 5 : 0)) * (W.aiming ? 0.6 : 1)}px`);
     this.weapon();
@@ -209,6 +212,7 @@ export class HUD {
     const dot = (col, r = 4, ring = '#111') => (cx2, edge) => { cx2.fillStyle = col; cx2.strokeStyle = ring; cx2.lineWidth = 1.5; cx2.beginPath(); cx2.arc(0, 0, edge ? r * 0.8 : r, 0, 7); cx2.fill(); cx2.stroke(); };
     const icon = (col, letter, r = 7) => (cx2) => { cx2.fillStyle = col; cx2.strokeStyle = '#111'; cx2.lineWidth = 1.5; cx2.beginPath(); cx2.arc(0, 0, r, 0, 7); cx2.fill(); cx2.stroke(); cx2.fillStyle = '#111'; cx2.font = `bold ${r * 1.3}px Arial`; cx2.textAlign = 'center'; cx2.textBaseline = 'middle'; cx2.fillText(letter, 0, 1); };
     for (const s of g.world.specials.spray || []) blip(s.x, s.z, icon('#7bdff2', 'S', 6), false);
+    for (const s of g.world.specials.mods || []) blip(s.x, s.z, icon('#ff8c1a', 'C', 6), false);
     if (g.world.specials.police) blip(g.world.specials.police.x, g.world.specials.police.z, icon('#4361ee', 'P', 6), false);
     for (const st of g.world.specials.stores || []) blip(st.x, st.z, icon('#ff8c42', 'A', 6), false);
     if (g.world.specials.dealer) blip(...g.world.specials.dealer.icon, icon('#ffd60a', '$', 6), false);
@@ -289,6 +293,7 @@ export class HUD {
     const M = (wx, wz) => [ox + (wx + EXT) / (EXT * 2) * s, oy + (wz + EXT) / (EXT * 2) * s];
     const ic = (wx, wz, col, letter, r = 8) => { const [px, py] = M(wx, wz); x.fillStyle = col; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#111'; x.font = `bold ${r * 1.25}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(letter, px, py + 1); };
     for (const s2 of g.world.specials.spray || []) ic(s2.x, s2.z, '#7bdff2', 'S');
+    for (const s2 of g.world.specials.mods || []) ic(s2.x, s2.z, '#ff8c1a', 'C');
     if (g.world.specials.police) ic(g.world.specials.police.x, g.world.specials.police.z, '#4361ee', 'P');
     for (const st of g.world.specials.stores || []) ic(st.x, st.z, '#ff8c42', 'A');
     if (g.world.specials.dealer) { const [dx, dz] = g.world.specials.dealer.icon; ic(dx, dz, '#ffd60a', '$', 9); const [px, py] = M(dx, dz); x.fillStyle = '#fff'; x.font = '600 12px Oswald, Arial'; x.textAlign = 'center'; x.fillText('Big Deal Autos', px, py + 20); }

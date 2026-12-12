@@ -80,6 +80,7 @@ export class Dealer {
     if (heli) for (const c of [...g.cars]) if (c !== g.playerCar && !c.personal && Math.hypot(c.pos.x - bay.x, c.pos.z - bay.z) < 7) g.removeCar(c);
     const car = new g.Vehicle(g, e.type, e.color, bay.x, bay.z, bay.yaw, 0);
     car.role = 'parked'; car.owned = true; car.personal = true; car.keep = true; car.sleeping = false; car.garage = e; g.cars.push(car); this.personal = car;
+    if (e.mods) { car.mods = e.mods; g.carMods.apply(car); } // (Lost Angels Customs work stays with the car)
     g.hud.waypoint = [bay.x, bay.z]; g.hud.routeCache = null; return 'ok';
   }
   // your bought car got totaled: fix it right where it lies (and put it back on its wheels)

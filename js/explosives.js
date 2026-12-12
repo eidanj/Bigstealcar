@@ -16,6 +16,7 @@ export const BLASTS = {
   grenade: { r: 7.5, power: 760, kill: 0, push: 10, fx: 0.75 },
   c4: { r: 14, power: 2400, kill: 0.55, push: 17, fx: 1.4 },
   car: { r: 6, power: 380, kill: 0, push: 8, fx: 0.7 }, // a wreck's fuel tank going up
+  missile: { r: 4.5, power: 240, kill: 0, push: 8, fx: 0.62 }, // a car's side-pod missile (the car it hits takes half its health on top)
 };
 
 function scorchTex() {
@@ -196,7 +197,7 @@ export class Explosives {
       const f = 1 - d / r, wasDead = car.dead, total = o.car === car || (B.kill > 0 && d < r * B.kill);
       const dir = _b.subVectors(car.pos, p); dir.y = 0; const dl = dir.length(); if (dl > 0.01) dir.multiplyScalar(1 / dl); else dir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
       const near = _c.set(cx, cy, cz).applyQuaternion(car.quat).add(car.pos);
-      car.dent(near, dir, total ? car.health + 80 : B.power * f * f, 1.7);
+      car.dent(near, dir, total ? car.health + 80 : B.power * f * f, 1.7, total);
       // a few more creases around the side that took it
       const ldir = _d.copy(dir).applyQuaternion(_q);
       for (let k = 0; k < (total ? 4 : 2); k++) car.soft.dent(cx + (Math.random() - 0.5) * car.ex, cy + car.comH + (Math.random() - 0.3) * car.ey, cz + (Math.random() - 0.5) * car.ez * 1.2, ldir.x, -0.3 - Math.random() * 0.4, ldir.z, 0.04 + f * 0.04);
@@ -272,7 +273,7 @@ export class Explosives {
     if (car.role === 'police') { ch.state = 'walk'; ch.visible = true; ch.scale = 1; ch.pos.y = g.world.ground(ch.pos.x, ch.pos.z); ch.cop = true; ch.car = null; ch.brain = { mode: 'chase', speed: 4.9 }; g.peds.cops.push(ch); }
     else { g.peds.adopt(ch, 8); ch.brain.flee = [ch.pos.x - car.pos.x, ch.pos.z - car.pos.z]; }
   }
-  blowEngine(car) {
+  blowEngine(car, by) {
     const g = this.g; const at = car.pos.clone(); at.y += 0.4;
     if (car.driverChar && car !== g.playerCar) this.eject(car);
     car.blown = true; this.burn(car);
@@ -282,7 +283,7 @@ export class Explosives {
     car.dent(hood, _c.set(0, 1, 0).applyQuaternion(car.quat), 260, 1.6); // (the hood buckles upward)
     car.vel.y += 4.5; car.angVel.x += (Math.random() - 0.5) * 2.5; car.angVel.z += (Math.random() - 0.5) * 2.5; car.wake();
     if (car === g.playerCar) g.player.hurt(70, 'explosion');
-    this.explode(at, 'car', { src: car });
+    this.explode(at, 'car', { src: car, by });
   }
   // totaled by a blast: scorched paint and a fire that burns for a while
   burn(car) {

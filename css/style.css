@@ -7,7 +7,7 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .dim { opacity: 0.6; }
 kbd { display: inline-block; min-width: 1.6em; padding: 0 0.4em; border: 1px solid rgba(255,255,255,0.55); border-bottom-width: 3px; border-radius: 4px; font-family: var(--hud); font-size: 0.85em; line-height: 1.45; text-align: center; background: rgba(255,255,255,0.08); }
 button { font-family: var(--hud); cursor: pointer; }
-.c-y { color: #ffd60a; } .c-g { color: #8fe08f; } .c-r { color: #ff5a5f; } .c-b { color: #6fb3ff; }
+.c-y { color: #ffd60a; } .c-g { color: #8fe08f; } .c-r { color: #ff5a5f; } .c-b { color: #6fb3ff; } .c-o { color: #ff9a3c; }
 
 /* ---------------- Altekz intro ---------------- */
 #intro { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 1s ease; }
@@ -397,3 +397,63 @@ body.train #touch .horn, body.train #touch .flip, body.train #touch .boost, body
 body.train #touch .drift, body.train #touch .exit { font-size: 0 !important; }
 body.train #touch .drift::after { content: 'E-STOP'; font-size: calc(var(--u) * 0.16); } body.train #touch .exit::after { content: 'DOORS'; font-size: calc(var(--u) * 0.16); }
 body.touch #trainhud { right: auto; left: calc(var(--sl, 0px) + 14px); bottom: calc(var(--sb, 0px) + 14px); top: auto; width: min(290px, 44vw); font-size: 12px; padding: 8px 10px; } /* (the steering arrows are hidden on a train, so the bottom-left is free) */ body.touch #trainhud .spd b { font-size: 26px; }
+
+/* ---------- car weapons: icon, lock-on box, autopilot button ---------- */
+#carArms { position: absolute; right: 236px; bottom: 58px; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; background: rgba(8,9,11,0.72); border: 1px solid rgba(255,255,255,0.18); border-left: 3px solid #ff8c1a; pointer-events: auto; cursor: pointer; font-family: var(--big, Oswald, Arial); color: #fff; }
+#carArms:hover { background: rgba(30,32,36,0.85); }
+#carArms .ai svg { width: 46px; height: 24px; fill: #fff; stroke: #fff; display: block; }
+#carArms .an { display: flex; flex-direction: column; line-height: 1.05; }
+#carArms .an b { font-size: 14px; letter-spacing: 0.12em; } #carArms .an i { font-style: normal; font-size: 10px; letter-spacing: 0.1em; opacity: 0.8; }
+#carArms .an em { font-style: normal; } #carArms .an em.on { color: #7fe08a; }
+#carArms .am { min-width: 46px; text-align: right; font-size: 18px; letter-spacing: 0.04em; background: linear-gradient(90deg, #ff8c1a var(--cool), transparent var(--cool)) bottom / 100% 2px no-repeat; padding-bottom: 2px; }
+#carArms .am.cool { color: #ffb36b; }
+#carArms kbd { font-size: 10px; padding: 1px 4px; }
+#lockBox { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid #ff3b3b; box-shadow: 0 0 8px rgba(255,40,40,0.7); pointer-events: none; animation: lockPulse 0.8s ease-in-out infinite; }
+#lockBox::before, #lockBox::after { content: ''; position: absolute; left: 50%; top: -9px; width: 2px; height: 7px; background: #ff3b3b; }
+#lockBox::after { top: auto; bottom: -9px; }
+#lockBox i { position: absolute; left: 0; bottom: -8px; height: 3px; width: var(--p); background: #ff3b3b; }
+#lockBox.beam { border-color: #ff6060; animation: none; transform: rotate(45deg); }
+@keyframes lockPulse { 50% { transform: scale(0.86); } }
+#apBtn { position: absolute; right: 236px; bottom: 110px; padding: 5px 10px; background: rgba(8,9,11,0.72); border: 1px solid rgba(127,209,255,0.5); color: #bfe6ff; font: 600 12px/1.2 var(--big, Oswald, Arial); letter-spacing: 0.14em; pointer-events: auto; cursor: pointer; }
+#apBtn.on { background: rgba(20,80,130,0.85); color: #fff; } #apBtn b { color: #7fe08a; } #apBtn kbd { font-size: 9px; padding: 0 3px; }
+body.touch #carArms { right: 10px; bottom: auto; top: 132px; }
+body.touch #apBtn { right: 10px; bottom: auto; top: 184px; padding: 8px 12px; }
+
+/* ---------- Lost Angels Customs / weapon settings / autopilot panels ---------- */
+#shop.pop .shopPanel { animation: panelIn 0.32s cubic-bezier(.2,.9,.3,1.15); }
+@keyframes panelIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+#shop[data-kind="mods"] { justify-content: flex-end; padding: 0 3vw 0 0; background: linear-gradient(270deg, rgba(0,0,0,0.7), rgba(0,0,0,0.1) 55%, rgba(0,0,0,0)); }
+#shop[data-kind="mods"] .shopPanel, #shop[data-kind="arms"] .shopPanel, #shop[data-kind="auto"] .shopPanel { border-top-color: #ff8c1a; }
+#shop[data-kind="mods"] .shopHead, #shop[data-kind="arms"] .shopHead, #shop[data-kind="auto"] .shopHead { background: linear-gradient(90deg, #141416, #2b2118); }
+#shop[data-kind="mods"] .shopLogo, #shop[data-kind="arms"] .shopLogo, #shop[data-kind="auto"] .shopLogo { color: #ff8c1a; font-size: 38px; }
+#shop[data-kind="mods"] .shopPanel { width: min(620px, 92vw); }
+#shop[data-kind="arms"] { justify-content: flex-end; padding: 0 4vw 0 0; background: rgba(0,0,0,0.25); }
+#shop[data-kind="arms"] .shopPanel { width: min(470px, 92vw); }
+#shop[data-kind="auto"] { justify-content: center; padding: 0; background: rgba(0,0,0,0.45); }
+#shop[data-kind="auto"] .shopPanel { width: min(900px, 94vw); }
+#shop[data-kind="auto"] .shopHead { border-bottom: 1px solid rgba(127,209,255,0.25); }
+.sRow.mod { grid-template-columns: 56px 1fr auto; cursor: default; }
+.sRow.mod b small { font-size: 11px; letter-spacing: 0.1em; color: #ff9a3c; margin-left: 6px; }
+.sRow.mod.sub { padding-left: 24px; background: rgba(255,255,255,0.025); } .sRow.mod.sub b { font-size: 15px; }
+.sRow.mod.dim { opacity: 0.55; }
+.mIcon svg { width: 52px; height: 26px; fill: #fff; stroke: #fff; display: block; }
+.sBtns { display: flex; gap: 6px; } .sBtns .sBuy { min-width: 98px; cursor: pointer; font-size: 13px; padding: 7px 8px; }
+.sBtns .sBuy:hover { filter: brightness(1.2); } .sBtns .sBuy.auto { background: #e0730d; } .sBtns .sBuy.rem { background: rgba(255,255,255,0.08); min-width: 74px; } .sBtns .sBuy.owned { cursor: default; } .sBtns .sBuy.off { cursor: default; }
+.modCar { padding: 6px 8px 2px; } .modCar b { font-family: var(--big); font-size: 24px; letter-spacing: 0.05em; display: block; } .modCar span { font-size: 12px; opacity: 0.7; }
+.armsRow { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 6px; }
+.armsW { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); cursor: pointer; position: relative; }
+.armsW.on { border-color: #ff8c1a; background: rgba(255,140,26,0.16); } .armsW.off { opacity: 0.35; cursor: default; }
+.armsW b { font-size: 13px; letter-spacing: 0.12em; } .armsW small { font-size: 11px; opacity: 0.75; } .armsW kbd { position: absolute; top: 4px; right: 4px; font-size: 9px; padding: 0 3px; }
+.chipBtn { padding: 7px 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); cursor: pointer; }
+.chipBtn.on { background: #ff8c1a; color: #111; border-color: #ff8c1a; }
+.armsNote { margin: 2px 8px 6px; font-size: 12px; opacity: 0.75; }
+.apWrap { display: grid; grid-template-columns: 1fr 230px; gap: 10px; padding: 4px; }
+#apMap { width: 100%; height: min(58vh, 520px); display: block; background: #0d0f12; cursor: crosshair; border: 1px solid rgba(255,255,255,0.12); }
+.apSide { display: flex; flex-direction: column; gap: 6px; } .apSide h5 { margin: 2px 2px 0 !important; }
+.apMode { padding: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); cursor: pointer; margin-bottom: 6px; transition: background 0.15s, border-color 0.15s; }
+.apMode:hover { background: rgba(255,255,255,0.12); } .apMode.on { border-color: #7fd1ff; background: rgba(60,140,200,0.25); }
+.apMode b { display: block; font-size: 16px; letter-spacing: 0.12em; } .apMode small { font-size: 11.5px; opacity: 0.75; }
+.apGo { margin-top: auto; cursor: pointer; background: #1f8f4e; font-size: 18px; padding: 12px; }
+@media (max-width: 700px) { .apWrap { grid-template-columns: 1fr; } #apMap { height: 42vh; } .sRow.mod { grid-template-columns: 1fr; } .sRow.mod .mIcon { display: none; } }
+/* armed cars: FIRE on the right, above EXIT (the left side has the roadster's tricks) */
+body.armed:not(.heli) #touch .hfire { left: auto; right: calc(var(--sr) + var(--u) * 1.55); bottom: calc(var(--sb) + var(--u) * 2.8); width: calc(var(--u) * 1.2); height: calc(var(--u) * 0.9); }

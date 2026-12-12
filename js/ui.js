@@ -1,6 +1,8 @@
 // Big Steal Car — menus: Altekz intro, GTA-style main menu, loading screen, settings, pause menu with map.
 import { $, el, fmtMoney, clamp } from './util.js';
-import { VERSION, WEAPONS, ARMOR_PRICE, CAR_TYPES, PAINT, POLICE_RANKS, HELI_ROUND } from './config.js';
+import { VERSION, WEAPONS, ARMOR_PRICE, CAR_TYPES, PAINT, POLICE_RANKS, HELI_ROUND, MODS, CAR_WEAPONS } from './config.js';
+import { WEAPON_INFO } from './carmods.js';
+import { AUTOPILOT_MODES } from './ai.js';
 import { wsvg } from './hud.js';
 
 const TIPS = [
@@ -74,7 +76,9 @@ export class UI {
     this.buildSettings($('#settingsList')); this.buildSettings($('#pauseSettings'));
     setInterval(() => this.nextTip(), 6500); this.nextTip();
     $('#shopList').addEventListener('click', (e) => {
-      const g = this.g; const sw = e.target.closest('[data-color]'); if (sw) { g.dealer.color = parseInt(sw.dataset.color, 10); g.audio.ui(); this.renderDealer(''); return; }
+      const g = this.g;
+      if (this.kind === 'mods' || this.kind === 'arms' || this.kind === 'auto') { const b = e.target.closest('[data-act]'); if (b && !b.classList.contains('off')) this[this.kind + 'Act'](b.dataset.act); return; }
+      const sw = e.target.closest('[data-color]'); if (sw) { g.dealer.color = parseInt(sw.dataset.color, 10); g.audio.ui(); this.renderDealer(''); return; }
       const row = e.target.closest('.sRow'); if (!row || row.classList.contains('off')) return;
       if (this.kind === 'dealer') return this.dealerAct(row.dataset.act);
       if (this.kind === 'police') return this.policeAct(row.dataset.act);
@@ -127,10 +131,15 @@ export class UI {
   // ---------- shops: gun store, car dealership, police front desk ----------
   openShop(kind = 'guns') {
     this.kind = kind; const s = $('#shop'); s.classList.remove('hidden'); s.dataset.kind = kind;
-    const head = { guns: ['BLAST BARN', 'GUNS · AMMO · ARMOR', 'LEAVE COUNTER'], dealer: ['BIG DEAL AUTOS', 'NEW · USED · BIGGER', 'LEAVE SHOWROOM'], police: ['SAN ALTEKZ PD', 'FRONT DESK · TO PROTECT AND SERVE', 'LEAVE DESK'] }[kind];
+    const head = { guns: ['BLAST BARN', 'GUNS · AMMO · ARMOR', 'LEAVE COUNTER'], dealer: ['BIG DEAL AUTOS', 'NEW · USED · BIGGER', 'LEAVE SHOWROOM'], police: ['SAN ALTEKZ PD', 'FRONT DESK · TO PROTECT AND SERVE', 'LEAVE DESK'],
+      mods: ['LOST ANGELS CUSTOMS', 'ARMOR · WEAPONS · AUTOPILOT · PAINT', 'DRIVE OUT'], arms: ['CAR WEAPONS', 'AIM · MODE · TARGETS', 'CLOSE'], auto: ['AUTOPILOT', 'PICK A SPOT · PICK A MOOD · GO', 'CANCEL'] }[kind];
     s.querySelector('.shopLogo').textContent = head[0]; s.querySelector('.shopSub').textContent = head[1]; $('#shopClose').textContent = head[2];
-    s.querySelector('.shopFoot span').innerHTML = kind === 'guns' ? '<kbd>Click</kbd> buy &nbsp; <kbd>Esc</kbd> leave' : '<kbd>Click</kbd> choose &nbsp; <kbd>Esc</kbd> leave';
-    if (kind === 'dealer') this.renderDealer('Welcome to Big Deal Autos! Pick a colour, then pick your ride.');
+    s.querySelector('.shopFoot span').innerHTML = kind === 'guns' ? '<kbd>Click</kbd> buy &nbsp; <kbd>Esc</kbd> leave' : kind === 'arms' ? '<kbd>LMB</kbd> fire &nbsp; <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> switch &nbsp; <kbd>T</kbd> close' : kind === 'auto' ? '<kbd>Click</kbd> the map, pick a mode, <kbd>Start</kbd>' : '<kbd>Click</kbd> choose &nbsp; <kbd>Esc</kbd> leave';
+    s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop');
+    if (kind === 'mods') this.renderMods('Pick your upgrades. Everything goes on the car you drove in.');
+    else if (kind === 'arms') this.renderArms('');
+    else if (kind === 'auto') this.renderAuto();
+    else if (kind === 'dealer') this.renderDealer('Welcome to Big Deal Autos! Pick a colour, then pick your ride.');
     else if (kind === 'police') this.renderPolice('');
     else this.renderShop('What can I get you?');
   }
@@ -138,6 +147,78 @@ export class UI {
     const g = this.g; const [k, v] = act.split(':');
     if (k === 'buy') { const r = g.dealer.buy(v); if (r === 'ok') { this.renderDealer(CAR_TYPES[v].heli ? `Congratulations! Your ${CAR_TYPES[v].name} is waiting on the helipad (follow the waypoint). Two minigun rounds included.` : `Congratulations! Your new ${CAR_TYPES[v].name} is waiting at the delivery bay outside.`); g.audio.chime(true); } else { g.audio.uiBack(); this.renderDealer(r); } }
     else if (k === 'deliver') { const was = g.save.garage[+v] && g.save.garage[+v].wrecked; const r = g.dealer.deliver(+v); if (r === 'ok') { g.audio.ui(); this.renderDealer(was ? 'Fixed up good as new and brought round to the delivery bay. -$200' : 'Your car has been brought round to the delivery bay.'); } else { g.audio.uiBack(); this.renderDealer(r); } }
+  }
+  // ---------- Lost Angels Customs ----------
+  modsAct(act) {
+    const g = this.g, car = g.playerCar; if (!car) return; const [k, v] = act.split(':');
+    const r = k === 'remove' ? g.carMods.remove(car, v) : g.carMods.buy(car, k, v);
+    if (r === 'ok') { g.audio.register(); this.renderMods(k === 'remove' ? 'Taken off.' : k === 'paint' ? 'Fresh paint. Looking good.' : 'Fitted. Enjoy.'); } else { g.audio.uiBack(); this.renderMods(r); }
+  }
+  renderMods(msg) {
+    const g = this.g, car = g.playerCar; if (!car) return; const m = car.mods || {}; const rows = []; const poor = (n) => (g.cash < n ? 'poor' : '');
+    const btn = (act, label, price, cls = '') => `<div class="sBuy ${cls} ${price != null ? poor(price) : ''}" data-act="${act}">${label}${price != null ? `<small>${fmtMoney(price)}</small>` : ''}</div>`;
+    const row = (icon, title, desc, btns, cls = '') => `<div class="sRow mod ${cls}">${icon}<div><b>${title}</b><p>${desc}</p></div><div class="sBtns">${btns.join('')}</div></div>`;
+    const ic = (w) => `<span class="mIcon">${WEAPON_INFO[w].icon}</span>`;
+    rows.push(`<div class="modCar"><b>${car.type.name}</b><span>${car.personal ? 'Your car: the work is saved with it.' : 'Not your car: the mods go when it does. Buy one at Big Deal Autos to keep them.'}</span></div>`);
+    rows.push(`<h5>PAINT · ${fmtMoney(MODS.paint.price)}</h5><div class="swatches">${PAINT.map((c) => `<button data-act="paint:${c}" class="${c === car.color ? 'on' : ''}" style="background:#${(c >>> 0).toString(16).padStart(6, '0')}"></button>`).join('')}</div>`);
+    rows.push('<h5>ARMOR</h5>');
+    rows.push(row('<span class="mIcon"><svg viewBox="0 0 48 24"><rect x="6" y="5" width="36" height="3"/><rect x="6" y="16" width="36" height="3"/><rect x="11" y="5" width="3" height="14"/><rect x="34" y="5" width="3" height="14"/></svg></span>', 'Pushbar', 'Steel bar on the nose: front hits do half the damage and the bumper stays on.',
+      m.pushbar ? [btn('', 'FITTED', null, 'owned'), btn('remove:pushbar', 'REMOVE', null, 'rem')] : [btn('pushbar', 'FIT', MODS.pushbar.price)]));
+    rows.push('<h5>WEAPONS</h5>');
+    const desc = { minigun: 'Roof turret, 16 rounds a second: the helicopter\'s gun. Comes with 100 rounds.', laser: 'Hood-mounted. Single shot (two hits destroy a car) or a lock-on beam that burns through one in 2.5 s. 10 s to recharge, no ammo.', missiles: 'Side pods for up to 6 missiles. Each takes half a car\'s health. With auto aim they home in.' };
+    for (const w of CAR_WEAPONS) {
+      const P = MODS[w], cur = m[w]; let b;
+      if (!cur) b = [btn(`${w}:manual`, 'MANUAL AIM', P.manual), btn(`${w}:auto`, 'AUTO AIM', P.auto, 'auto')];
+      else if (!cur.auto) b = [btn(`${w}:auto`, 'UPGRADE TO AUTO', P.auto - P.manual, 'auto'), btn(`remove:${w}`, 'REMOVE', null, 'rem')];
+      else b = [btn('', 'FITTED · AUTO', null, 'owned'), btn(`remove:${w}`, 'REMOVE', null, 'rem')];
+      rows.push(row(ic(w), `${P.name}${cur ? ` <small>${cur.auto ? 'AUTO AIM' : 'MANUAL'}</small>` : ''}`, desc[w], b));
+      if (w === 'minigun' && cur) rows.push(row('<span class="mIcon"></span>', `Minigun belt <small>${m.ammo || 0} rounds</small>`, `${MODS.ammo.n} rounds.`, [btn('ammo', 'BUY', MODS.ammo.price, 'ammo')], 'sub'));
+      if (w === 'missiles' && cur) { const room = MODS.missiles.max - (m.rockets || 0); rows.push(row('<span class="mIcon"></span>', `Missiles <small>${m.rockets || 0} / ${MODS.missiles.max} loaded</small>`, `${fmtMoney(MODS.missile.price)} each.`, room > 0 ? [btn('rocket', 'LOAD 1', MODS.missile.price, 'ammo'), btn('rockets', `FILL (${room})`, room * MODS.missile.price, 'ammo')] : [btn('', 'FULL', null, 'owned')], 'sub')); }
+    }
+    rows.push('<h5>DRIVING</h5>');
+    const volt = car.typeKey === MODS.autopilot.car;
+    rows.push(row('<span class="mIcon"><svg viewBox="0 0 48 24"><circle cx="24" cy="12" r="9" fill="none" stroke-width="3"/><circle cx="24" cy="12" r="2.5"/><path d="M15 12h6M27 12h6M24 15v6"/></svg></span>', 'Autopilot', volt ? '<kbd>Shift</kbd>+<kbd>A</kbd>: pick a spot on the map and it drives you there. Chill, Normal or NY Taxi.' : 'Voltaic Roadster only.',
+      !volt ? [btn('', 'ROADSTER ONLY', null, 'owned off')] : m.autopilot ? [btn('', 'FITTED', null, 'owned'), btn('remove:autopilot', 'REMOVE', null, 'rem')] : [btn('autopilot', 'FIT', MODS.autopilot.price)], volt ? '' : 'dim'));
+    const list = $('#shopList'); const top = list.scrollTop; list.innerHTML = rows.join(''); list.scrollTop = top; $('#shopCash').textContent = fmtMoney(g.cash); $('#shopMsg').textContent = msg || '';
+  }
+  // ---------- car weapon settings ([T] or the weapon icon) ----------
+  armsAct(act) {
+    const g = this.g, car = g.playerCar; if (!car || !car.mods) return; const m = car.mods; const [k, v] = act.split(':'); const w = g.carMods.sel(car);
+    if (k === 'sel' && m[v]) m.sel = v;
+    else if (k === 'aim' && m[w] && m[w].auto) m[w].aim = !m[w].aim;
+    else if (k === 'mode' && m.laser) m.laser.mode = v;
+    else if (k === 'tgt') m.targets[v] = !m.targets[v];
+    g.carMods.lock = null; g.audio.ui(); this.renderArms(''); g.saveGame();
+  }
+  renderArms(msg) {
+    const g = this.g, car = g.playerCar; if (!car || !car.mods) return; const m = car.mods, w = g.carMods.sel(car); const rows = [];
+    const chip = (act, label, on, cls = '') => `<div class="chipBtn ${on ? 'on' : ''} ${cls}" data-act="${act}">${label}</div>`;
+    rows.push('<h5>WEAPON</h5><div class="armsRow">' + CAR_WEAPONS.map((x, i) => {
+      const fit = !!m[x]; const am = x === 'minigun' ? `${m.ammo || 0} rds` : x === 'laser' ? ((car.laserCool || 0) > 0 ? `${car.laserCool.toFixed(1)} s` : 'ready') : `${m.rockets || 0}/6`;
+      return `<div class="armsW ${x === w ? 'on' : ''} ${fit ? '' : 'off'}" data-act="sel:${x}"><span class="mIcon">${WEAPON_INFO[x].icon}</span><b>${WEAPON_INFO[x].short}</b><small>${fit ? am : 'not fitted'}</small>${g.touch ? '' : `<kbd>${i + 1}</kbd>`}</div>`;
+    }).join('') + '</div>');
+    const spec = m[w];
+    rows.push('<h5>AIM</h5><div class="armsRow">' + (spec.auto ? chip('aim', 'AUTO AIM', spec.aim) + chip('aim', 'MANUAL', !spec.aim) : '<p class="armsNote">Manual aim only: fire where the crosshair points. Upgrade to auto aim at <b>Lost Angels Customs</b>.</p>') + '</div>');
+    if (w === 'laser') rows.push('<h5>LASER MODE</h5><div class="armsRow">' + chip('mode:single', 'SINGLE SHOT', spec.mode !== 'beam') + chip('mode:beam', 'LOCK-ON BEAM', spec.mode === 'beam') + '</div><p class="armsNote">Single: two hits destroy a car. Beam: hold fire on a target for 2.5 s. Either way, 10 s to recharge.</p>');
+    rows.push('<h5>AUTO AIM TARGETS</h5><div class="armsRow">' + [['police', 'POLICE'], ['traffic', 'TRAFFIC'], ['parked', 'PARKED CARS'], ['peds', 'PEDESTRIANS']].map(([k, l]) => chip(`tgt:${k}`, l, m.targets[k])).join('') + '</div>');
+    const list = $('#shopList'); list.innerHTML = rows.join(''); $('#shopCash').textContent = fmtMoney(g.cash); $('#shopMsg').textContent = msg || '';
+  }
+  // ---------- autopilot: map + mode + start ----------
+  autoAct(act) {
+    const g = this.g; const [k, v] = act.split(':');
+    if (k === 'mode') { this.apMode = v; g.audio.ui(); this.renderAuto(true); }
+    else if (k === 'go') { const d = g.hud.waypoint; if (!d) { g.audio.uiBack(); $('#shopMsg').textContent = 'Click the map to pick where to go.'; return; } g.closeShop(); g.startAutopilot([d[0], d[1]], this.apMode || 'normal'); }
+  }
+  renderAuto(keepMap) {
+    const g = this.g; const mode = this.apMode || (this.apMode = 'normal');
+    const desc = { chill: 'Easy does it. Slow, smooth, every light.', normal: 'Drives like everyone else.', taxi: 'Flat out, through reds, round anything slow. Hold on.' };
+    const modes = Object.keys(AUTOPILOT_MODES).map((k) => `<div class="apMode ${k === mode ? 'on' : ''}" data-act="mode:${k}"><b>${AUTOPILOT_MODES[k].name.toUpperCase()}</b><small>${desc[k]}</small></div>`).join('');
+    if (keepMap && $('#apMap')) { $('#apModes').innerHTML = modes; return; }
+    $('#shopList').innerHTML = `<div class="apWrap"><canvas id="apMap"></canvas><div class="apSide"><h5>MODE</h5><div id="apModes">${modes}</div><div class="sBuy apGo" data-act="go">START</div></div></div>`;
+    const c = $('#apMap'); const draw = () => { const r = c.getBoundingClientRect(); const dpr = Math.min(2, devicePixelRatio || 1); c.width = Math.max(240, r.width * dpr); c.height = Math.max(240, r.height * dpr); this.apInv = g.hud.drawFullMap(c); };
+    requestAnimationFrame(draw);
+    c.addEventListener('click', (e) => { const r = c.getBoundingClientRect(); if (!this.apInv) return; const [wx, wz] = this.apInv((e.clientX - r.left) * (c.width / r.width), (e.clientY - r.top) * (c.height / r.height)); g.hud.waypoint = [wx, wz]; g.hud.routeCache = null; g.audio.checkpoint(); draw(); $('#shopMsg').textContent = 'Destination set. Pick a mode and hit Start.'; });
+    $('#shopCash').textContent = fmtMoney(g.cash); $('#shopMsg').textContent = g.hud.waypoint ? 'Going to your waypoint. Click the map to change it.' : 'Click the map to pick where to go.';
   }
   renderDealer(msg) {
     const g = this.g, D = g.dealer; const rows = [];

@@ -389,8 +389,10 @@ export class Vehicle {
     void dt;
   }
   // radius: how wide the thing that hit us was (Infinity = a flat wall or the ground, ~0.3 = a pole, ~1 = another car)
-  damage(amount, lx, ly, lz, dx, dy, dz, radius = 0.9) {
+  // raw: exact damage (a laser, a missile, a point-blank blast), no armor or pushbar
+  damage(amount, lx, ly, lz, dx, dy, dz, radius = 0.9, raw = false) {
     if (amount <= 0) return;
+    if (!raw) { amount *= this.type.armor || 1; if (this.mods && this.mods.pushbar) amount *= lz > this.type.L * 0.25 ? 0.5 : 0.85; } // a pushbar soaks up nose hits
     this.health -= amount; if (this.health <= 0 && !this.dead) { this.health = 0; this.dead = true; this.game.onWrecked && this.game.onWrecked(this); }
     // proper hits fold the structure; little ones just dent a panel
     if (amount >= 28) this.soft.crush(lx, ly, lz, dx, dy, dz, Math.min(1.0, amount * 0.0026 / Math.sqrt(this.type.tough || 1)), radius);
@@ -412,7 +414,7 @@ export class Vehicle {
     this.splitBumpers();
     const mesh = end ? m.bumperR : m.bumperF; if (!mesh || !mesh.visible) return;
     const B = this.bump || (this.bump = [{ d: 0, side: 0, sag: 0 }, { d: 0, side: 0, sag: 0 }]); const b = B[end];
-    b.d += amount * (t.cls === 'Truck' ? 0.55 : 1) / Math.sqrt(t.tough || 1); if (!b.side) b.side = lx >= 0 ? 1 : -1;
+    b.d += amount * (t.cls === 'Truck' ? 0.55 : 1) * (end === 0 && this.mods && this.mods.pushbar ? 0.35 : 1) / Math.sqrt(t.tough || 1); if (!b.side) b.side = lx >= 0 ? 1 : -1;
     if (b.d >= 165) { b.sag = 0; this.game.debris.bumper(this, mesh, end); return; }
     if (b.d < 60) return;
     if (!b.box) { mesh.geometry.computeBoundingBox(); b.box = mesh.geometry.boundingBox.clone(); }
@@ -424,10 +426,10 @@ export class Vehicle {
     b.tip = [s * hw, bb.min.y, cz];
   }
   // world point/normal -> model space dent
-  dent(point, normal, amount, radius) {
+  dent(point, normal, amount, radius, raw = false) {
     _qi.copy(this.quat).invert();
     const l = _a.subVectors(point, this.pos).applyQuaternion(_qi); const d = _b.copy(normal).applyQuaternion(_qi);
-    this.damage(amount, l.x, l.y + this.comH, l.z, d.x, d.y, d.z, radius);
+    this.damage(amount, l.x, l.y + this.comH, l.z, d.x, d.y, d.z, radius, raw);
   }
   repair() { this.health = 1000; this.dead = false; if (this.soft.ready) this.soft.reset(); else this.model.repair(); if (this.burnt) { this.burnt = false; this.model.repaint(this.color); } this.fireT = 0; this.blown = false; this.engineFire = 0;
     const S = this.model.bumpSwap; if (S) { S.split = false; S.all.visible = true; S.no.visible = false; }

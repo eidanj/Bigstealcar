@@ -318,6 +318,8 @@ export class Pickups {
     for (const b of W.blocks) if (b.kind === 'park' || b.kind === 'plaza') add('health', b.cx + 6, b.cz + 6);
     // Pay & Spray garages
     this.sprays = W.specials.spray || []; this.spray = null;
+    // Lost Angels Customs
+    this.modShops = W.specials.mods || []; this.modShop = null;
   }
   get blips() { return this.items.filter((i) => i.active && i.kind !== 'cash'); }
   update(dt) {
@@ -333,7 +335,28 @@ export class Pickups {
       else if (it.kind === 'star') { g.wanted.clear(); g.audio.chime(true); g.hud.help('~y~Star Reset!~w~ Your wanted level is gone.', 3); it.t = 120; }
       else { g.player.health = 100; g.audio.chime(); g.hud.help('Health restored.', 2); it.t = 90; }
     }
-    this.updateSpray(dt);
+    this.updateSpray(dt); this.updateMods(dt);
+  }
+  // pull into Lost Angels Customs: the door rolls down, the menu opens; close it and the door rolls back up
+  updateMods(dt) {
+    const g = this.game; const car = g.playerCar;
+    if (this.modShop) {
+      const s = this.modShop, door = s.g.door; s.t += dt;
+      if (s.phase === 'in') { door.position.y = THREE.MathUtils.lerp(s.g.doorOpenY, s.g.doorClosedY, Math.min(1, s.t)); if (car) { car.ctrl.throttle = 0; car.ctrl.brake = 1; } g.lockControls = 0.2; g.cinematic = 'mods'; if (s.t >= 1.15) { s.phase = 'shop'; g.openShop(s.g, 'mods'); } return; }
+      if (s.phase === 'shop') { if (g.state === 'shop') return; s.phase = 'out'; s.t = 0; }
+      door.position.y = THREE.MathUtils.lerp(s.g.doorClosedY, s.g.doorOpenY, Math.min(1, s.t)); g.lockControls = 0.2; g.cinematic = s.t < 0.8 ? 'mods' : null;
+      if (s.t >= 1) { door.position.y = s.g.doorOpenY; s.g.cool = true; this.modShop = null; g.cinematic = null; g.lockControls = 0; }
+      return;
+    }
+    if (!car) return;
+    for (const s of this.modShops) {
+      const inside = car.pos.x > s.x0 && car.pos.x < s.x1 && car.pos.z > s.z0 && car.pos.z < s.z1;
+      if (!inside) { s.cool = false; continue; } if (s.cool) continue;
+      if (car.speed > 4) { g.hud.help('Slow down to pull into the workshop.', 0.2); return; }
+      if (g.wanted.stars > 0) { g.hud.help('~o~Lost Angels Customs~w~ won\'t open up with the cops on your tail. Lose them first.', 0.2); return; }
+      const no = g.carMods.canMod(car); if (no) { g.hud.help(no, 0.2); return; }
+      this.modShop = { g: s, t: 0, phase: 'in' }; g.audio.garage(); return;
+    }
   }
   updateSpray(dt) {
     const g = this.game; const car = g.playerCar;

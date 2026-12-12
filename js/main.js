@@ -16,7 +16,7 @@ import { Vehicle, collideCars } from './vehicle.js';
 import { HumanRenderer, Character } from './humans.js';
 import { Peds, randomLook } from './peds.js';
 import { Player } from './player.js';
-import { TrafficDriver, PoliceDriver, Population } from './ai.js';
+import { TrafficDriver, PoliceDriver, Population, AutopilotDriver, AUTOPILOT_MODES } from './ai.js';
 import { Wanted, Missions, Pickups, Stunts } from './gameplay.js';
 import { Effects } from './effects.js';
 import { HUD } from './hud.js';
@@ -28,6 +28,7 @@ import { Weapons } from './weapons.js';
 import { Explosives } from './explosives.js';
 import { Destruct } from './destruct.js';
 import { Debris } from './debris.js';
+import { CarMods } from './carmods.js';
 import { Metro } from './train.js';
 import { Medic } from './medic.js';
 import { Heli } from './heli.js';
@@ -85,7 +86,9 @@ class Game {
     this.wanted = new Wanted(this); this.missions = new Missions(this); this.pickups = new Pickups(this); this.stunts = new Stunts(this);
     this.rig = new CameraRig(this.camera, this); this.rig.setMode('menu'); this.rig.blend = 1;
     this.props.onBreak = (rec, speed) => this.onPropBreak(rec, speed);
-    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.debris = new Debris(this); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
+    this.weapons = new Weapons(this, this.save.weapons); this.explosives = new Explosives(this); this.destruct = new Destruct(this); this.debris = new Debris(this); this.carMods = new CarMods(this); this.autopilot = null;
+    $('#carArms').addEventListener('click', () => { if (this.state === 'play' && this.playerCar && this.carMods.armed(this.playerCar)) this.openShop(null, 'arms'); });
+    $('#apBtn').addEventListener('click', () => { if (this.state === 'play' && this.playerCar) this.autopilotMenu(this.playerCar); }); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this);
@@ -125,7 +128,7 @@ class Game {
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(() => this.resize(), 60));
     document.addEventListener('pointerlockerror', () => { if (this.state === 'play' && !this.touch) this.hud.help('Click the game to take back the mouse.', 2.5); }); // (Chrome refuses a re-lock right after you pressed Esc)
     addEventListener('keyup', (e) => { if (this.lockOnKeyup && (e.code === 'Escape' || e.code === 'KeyP')) { this.lockOnKeyup = false; if (this.state === 'play') this.input.lock(); } });
-    addEventListener('keydown', (e) => { if (this.state === 'shop' && (e.code === 'Escape' || e.code === 'KeyF' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); this.closeShop(); return; } if (this.state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); this.resume(true); } else if (this.state === 'paused' && e.code === 'KeyM' && this.ui.curTab !== 'map') this.ui.tab('map'); });
+    addEventListener('keydown', (e) => { if (this.state === 'shop' && (e.code === 'Escape' || ((e.code === 'KeyF' || e.code === 'KeyE') && this.shopKind !== 'auto') || (e.code === 'KeyT' && this.shopKind === 'arms')) && !e.repeat) { e.preventDefault(); this.closeShop(); return; } if (this.state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); this.resume(true); } else if (this.state === 'paused' && e.code === 'KeyM' && this.ui.curTab !== 'map') this.ui.tab('map'); });
   }
 
   // ---------- touch + full screen ----------
@@ -229,6 +232,19 @@ class Game {
     if (this.playerCar) this.exitCar(true); this.player.char.visible = false; this.state = 'menu'; this.audio.menuMode = true; this.rig.setMode('menu'); this.rig.blend = 1; this.menuEnv(true);
     this.focus.set(0, 0, 0); this.ui.showMenu(); this.cinematic = null; this.timeScale = 1; this.grade.uniforms.uDesat.value = 0;
   }
+  // ---- the roadster's autopilot ----
+  autopilotMenu(car) {
+    if (this.autopilot) { this.stopAutopilot('~y~Autopilot off.'); return; }
+    if (car.typeKey !== 'volt') { this.hud.help('Autopilot is a ~y~Voltaic Roadster~w~ option.', 2.5); return; }
+    if (!(car.mods && car.mods.autopilot)) { this.hud.help('No autopilot fitted. ~o~Lost Angels Customs~w~ installs it for ~g~$7,500~w~.', 3); return; }
+    this.openShop(null, 'auto');
+  }
+  startAutopilot(dest, mode) {
+    const car = this.playerCar; if (!car || !dest) return false;
+    this.autopilot = new AutopilotDriver(this, car, dest, mode); this.autopilotMode = mode; this.hud.waypoint = [dest[0], dest[1]]; this.hud.routeCache = null;
+    this.hud.help(`~b~Autopilot~w~ (${AUTOPILOT_MODES[mode].name}) engaged. ${this.touch ? 'Touch the pedals or steering' : 'Steer, brake or press ~y~[Shift]+[A]~w~'} to take over.`, 4); this.audio.chime && this.audio.chime(); return true;
+  }
+  stopAutopilot(msg) { const ap = this.autopilot; this.autopilot = null; this.apWhy = msg || 'silent'; if (ap && ap.car) { ap.car.signal = null; ap.car.hazard = false; } if (msg) this.hud.help(msg, 2.5); }
   saveGame() { localStorage.setItem('bsc_save_v1', JSON.stringify({ cash: this.cash, stats: this.stats, done: this.save.done, tutDone: this.save.tutDone, weapons: this.weapons ? this.weapons.save() : this.save.weapons, garage: this.save.garage, cop: this.save.cop, medic: this.save.medic, heliAmmo: this.save.heliAmmo || 0 })); }
   openShop(st, kind = 'guns') { if (this.state !== 'play') return; this.state = 'shop'; this.shopStore = st; this.shopKind = kind; this.hud.prompt(''); this.input.unlock(); this.releaseTouches(); this.ui.openShop(kind); if (kind === 'guns') this.audio.register(); else this.audio.ui(); }
   closeShop() { if (this.state !== 'shop') return; this.ui.closeShop(); this.state = 'play'; this.input.hits.clear(); this.input.keys.clear(); this.releaseTouches(); this.last = performance.now(); this.input.lock(); this.saveGame(); }
@@ -285,7 +301,7 @@ class Game {
     if (this.tutorial === 1) { this.tutorial = 2; this.tutT = 1.5; }
   }
   exitCar(silent) {
-    const car = this.playerCar; if (!car) return; const ch = this.player.char; const sp = car.speed; car.signal = null;
+    const car = this.playerCar; if (!car) return; if (this.autopilot) this.stopAutopilot(); const ch = this.player.char; const sp = car.speed; car.signal = null;
     const W = this.world; let side = 1; let door = car.pos.clone().addScaledVector(car.left, car.ex + 0.6).addScaledVector(car.fwd, car.type.prof.ws - 0.7);
     if (W.insideBuilding(door.x, door.z, 0.4) || this.cars.some((c) => c !== car && Math.hypot(c.pos.x - door.x, c.pos.z - door.z) < c.ex + 0.3)) { side = -1; door = car.pos.clone().addScaledVector(car.left, -(car.ex + 0.6)); }
     if (W.insideBuilding(door.x, door.z, 0.4)) door = car.pos.clone().add(new V3(0, car.type.H, 0));
@@ -449,7 +465,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.metro.update(dt); this.medic.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
@@ -579,7 +595,16 @@ class Game {
     if (this.settings.showFps) this.hud.fpsEl.textContent = `${Math.round(this.fps || 0)} fps · ${this.cars.length} cars · ${this.peds.list.length} peds`;
     if (this.playerCar) {
       const car = this.playerCar;
-      p.driveInput(dt, inp, car);
+      // Shift+A: the roadster's autopilot menu (or switch it off)
+      if (inp.hit('KeyA') && inp.down('ShiftLeft', 'ShiftRight') && !car.flying && !car.isHeli) { this.autopilotMenu(car); return; }
+      if (this.autopilot && (this.autopilot.car !== car || car.dead)) this.stopAutopilot();
+      if (this.autopilot) {
+        const shift = inp.down('ShiftLeft', 'ShiftRight'), takeOver = Math.abs(inp.moveY) > 0.25 || (!shift && Math.abs(inp.moveX) > 0.25) || inp.down('Space');
+        if (takeOver) this.stopAutopilot('You took the wheel. ~y~Autopilot off.');
+        else { this.autopilot.update(dt); if (this.autopilot.arrived) { this.stopAutopilot('~g~You have arrived.~w~ Autopilot off.'); this.hud.waypoint = null; car.ctrl.brake = 1; car.ctrl.throttle = 0; } }
+      }
+      if (!this.autopilot) p.driveInput(dt, inp, car);
+      this.carMods.controls(dt, inp, car); if (this.state !== 'play') return;
       if (inp.hit('KeyF', 'KeyE') && this.lockControls <= 0) { this.exitCar(); return; }
       if (inp.hit('KeyQ')) this.hud.radio(this.audio.nextStation());
       if (inp.hit('KeyH') && car.type.lightbar) { car.siren = !car.siren; car.sirenT = 0; this.audio.beep(); if (car.siren && !this._sirenTold) { this._sirenTold = true; this.hud.help('Lights and siren on. Traffic pulls over for you. Tap [H] again to switch them off, hold it for the horn.', 4); } }
@@ -624,6 +649,7 @@ class Game {
         this.rig.update(dt, this.state === 'play' ? this.input : null, this.settings);
         if (this.state === 'play' || this.state === 'busted' || this.state === 'ko') this.hud.update(dt);
       } else if (this.state === 'paused' && this.frameN % 30 === 0) this.ui.header();
+      else if (this.state === 'shop' && this.shopKind === 'mods') { this.rig.update(dt, null, this.settings); this.carMods.update(0); }
       this.camera.updateMatrixWorld(); this.projM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.projM);
       // grading: desaturate when busted / knocked out
       const busted = this.cinematic === 'busted' || this.cinematic === 'ko';

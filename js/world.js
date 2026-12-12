@@ -657,7 +657,7 @@ export class World {
     // landmarks
     const at = (c) => this.blockGrid[c[1] * NB + c[0]];
     const mark = (c, sp) => { const b = at(c); if (!b) { console.warn('landmark on water', c, sp); return; } b.special = sp; b.alley = null; };
-    for (const c of LM.spray) mark(c, 'spray'); for (const c of LM.store) mark(c, 'store'); for (const c of LM.market) mark(c, 'market');
+    for (const c of LM.spray) mark(c, 'spray'); for (const c of LM.mods || []) mark(c, 'mods'); for (const c of LM.store) mark(c, 'store'); for (const c of LM.market) mark(c, 'market');
     mark(LM.police, 'police'); mark(LM.hospital, 'hospital'); mark(LM.dealer, 'dealer'); mark(LM.tower, 'tower');
     at(LM.megaPark).mega = true; at(LM.rampPark).ramp = true; { const t = at(LM.tower); this.towerPos = [t.cx, t.cz]; }
     this.linkRings();
@@ -713,6 +713,7 @@ export class World {
     }
     // specials reserve the north-west quarter facing the road
     if (b.special === 'spray') rects = this.placeSpray(b, rects);
+    if (b.special === 'mods') rects = this.placeMods(b, rects);
     if (b.special === 'police') rects = this.placeCivic(b, rects, 'police');
     if (b.special === 'hospital') rects = this.placeCivic(b, rects, 'hospital');
     if (b.special === 'store') rects = this.placeStore(b);
@@ -917,6 +918,32 @@ export class World {
     this.buildings.push({ x0, z0, x1, z1, h, style: 'spray' });
     (this.specials.spray || (this.specials.spray = [])).push({ x: gx, z: (z0 + z1) / 2 + 1, x0: x0 + 1, x1: x1 - 1, z0: z0 + 1.5, z1: z1 - 1.5, door: dm, doorOpenY: 4.8 + 2.3, doorClosedY: CURB + 2.3, sign, entrance: [gx, z0 - 12] });
     // remaining lot space
+    return rects.flatMap(([a, c, e, f]) => [[x1 + 1, c, e, f], [a, z1 + 1, x1 + 1, f]]).filter(([a, c, e, f]) => e - a > 6 && f - c > 6);
+  }
+
+  // Lost Angels Customs: a drive-in mod garage (same layout as the Pay & Spray, bigger, with a workshop inside)
+  placeMods(b, rects) {
+    const { cx, cz } = b; const gx = cx - 6, gz0 = cz - LOT, w = 16, d = 18, h = 7, door = 9;
+    const x0 = gx - w / 2, x1 = gx + w / 2, z0 = gz0, z1 = gz0 + d; const col = [0.16, 0.16, 0.18], trim = [0.95, 0.45, 0.12];
+    const t = 0.5, P = this.gb.props;
+    P.box(x0, x0 + t, CURB, h, z0, z1, col); P.box(x1 - t, x1, CURB, h, z0, z1, col); P.box(x0, x1, CURB, h, z1 - t, z1, col);
+    P.box(x0, gx - door / 2, CURB, h, z0, z0 + t, col); P.box(gx + door / 2, x1, CURB, h, z0, z0 + t, col);
+    P.box(gx - door / 2, gx + door / 2, 5.2, h, z0, z0 + t, col);
+    P.box(x0 - 0.05, x1 + 0.05, h - 0.5, h - 0.2, z0 - 0.06, z0 + 0.1, trim); // orange stripe across the front
+    this.gb.roof.top(x0, x1, h, z0, z1, 4, [0.3, 0.3, 0.32]);
+    P.box(x0 + t, x1 - t, CURB, CURB + 0.02, z0 + t, z1 - t, [0.2, 0.21, 0.24]);
+    // workshop: tool chests along the back, a workbench and tyre stacks down the sides, a lit turntable in the middle
+    for (const tx of [-5, -3.4, 3.4, 5]) P.box(gx + tx - 0.7, gx + tx + 0.7, CURB, CURB + 1.1, z1 - t - 0.7, z1 - t, [0.75, 0.08, 0.06]);
+    P.box(x0 + t, x0 + t + 0.9, CURB, CURB + 0.95, z0 + 6, z0 + 11, [0.35, 0.36, 0.4]);
+    for (const tz of [z0 + 4, z0 + 13]) for (let k = 0; k < 4; k++) P.box(x1 - t - 1.1, x1 - t - 0.2, CURB + k * 0.26, CURB + k * 0.26 + 0.24, tz - 0.45, tz + 0.45, [0.05, 0.05, 0.06]);
+    P.box(gx - 3.2, gx + 3.2, CURB + 0.02, CURB + 0.05, z0 + 6, z0 + 13, [0.95, 0.45, 0.12]);
+    this.boxCollider(x0, x0 + t, z0, z1, 0, h); this.boxCollider(x1 - t, x1, z0, z1, 0, h); this.boxCollider(x0, x1, z1 - t, z1, 0, h);
+    this.boxCollider(x0, gx - door / 2, z0, z0 + t, 0, h); this.boxCollider(gx + door / 2, x1, z0, z0 + t, 0, h);
+    const sign = this.props.sign('LOST ANGELS CUSTOMS', gx, h + 1.4, z0 - 0.4, Math.PI, 14, 2.4, { bg: '#141416', fg: '#ff8c1a', border: '#ff8c1a' });
+    const dm = new THREE.Mesh(new THREE.BoxGeometry(door, 5.0, 0.12), new THREE.MeshStandardMaterial({ map: TX.corrugated('#c9ccd1'), roughness: 0.45, metalness: 0.6 }));
+    dm.position.set(gx, 5.2 + 2.5, z0 + 0.2); dm.castShadow = true; this.root.add(dm);
+    this.buildings.push({ x0, z0, x1, z1, h, style: 'spray' });
+    (this.specials.mods || (this.specials.mods = [])).push({ x: gx, z: z0 + 9.5, x0: x0 + 1, x1: x1 - 1, z0: z0 + 3, z1: z1 - 1.5, door: dm, doorOpenY: 5.2 + 2.5, doorClosedY: CURB + 2.5, sign, entrance: [gx, z0 - 12] });
     return rects.flatMap(([a, c, e, f]) => [[x1 + 1, c, e, f], [a, z1 + 1, x1 + 1, f]]).filter(([a, c, e, f]) => e - a > 6 && f - c > 6);
   }
 

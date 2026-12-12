@@ -31,7 +31,7 @@ export class CameraRig {
     } else if (this.mode === 'car' && g.playerCar) {
       const car = g.playerCar; const sp = car.speed;
       const heli = !!car.isHeli;
-      if (mx || my) { this.orbitT = heli ? 3.5 : 1.6; this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, heli ? -0.45 : -0.25, heli ? 1.25 : 1.1); } // (in a helicopter the mouse aims the gun, so it stays put longer)
+      if (mx || my) { this.orbitT = heli || (g.carMods && g.carMods.armed(car)) ? 3.5 : 1.6; this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, heli ? -0.45 : -0.25, heli ? 1.25 : 1.1); } // (in a helicopter the mouse aims the gun, so it stays put longer)
       const heading = Math.atan2(car.fwd.x, car.fwd.z); const velH = Math.atan2(car.vel.x, car.vel.z);
       let target = sp > 5 && car.vFwd > 1 ? heading + wrapAngle(velH - heading) * 0.35 : heading;
       if (car.vFwd < -2) target = heading; if (input && input.down('KeyC')) target += Math.PI;
@@ -82,9 +82,10 @@ export class CameraRig {
     if (g.cinematic === 'busted' || g.cinematic === 'ko') { // slow orbit around the scene
       const c = g.focus; const a = this.t * 0.35; desired.set(c.x + Math.cos(a) * 9, c.y + 5, c.z + Math.sin(a) * 9); look.set(c.x, c.y + 0.8, c.z);
     }
+    if (g.cinematic === 'mods' && g.playerCar) { const c = g.playerCar.pos, a = this.t * 0.28 + 2.2; desired.set(c.x + Math.cos(a) * 5.6, c.y + 1.7, c.z + Math.sin(a) * 5.6); look.set(c.x, c.y + 0.35, c.z); }
     if (g.cinematic === 'spray') { const s = g.pickups.spray.g; desired.set(s.x + 9, 7, s.entrance[1] - 2); look.set(s.x, 3, s.z - 6); }
     // keep the camera out of buildings
-    if (this.mode !== 'menu') {
+    if (this.mode !== 'menu' && g.cinematic !== 'mods') {
       const f = W.raycast(look.x, look.y, look.z, desired.x, desired.y, desired.z, 0.35);
       if (f < 1) desired.lerpVectors(look, desired, Math.max(0.08, f - 0.04));
       const gy = W.ground(desired.x, desired.z) + 0.35; if (desired.y < gy) desired.y = gy;

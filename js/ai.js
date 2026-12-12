@@ -63,12 +63,12 @@ export class TrafficDriver {
     const [s, e] = this.game.world.lanePath(a[0], a[1], b[0], b[1], li);
     this.path.set([s, e], [0, 0]); this.path.stopIdx = 1; this.axis = this.game.world.axisOf(a, b);
   }
-  extend() { // choose the next road at node b
+  extend(next) { // choose the next road at node b (or take the one we were told to)
     const W = this.game.world; let opts = W.neighbors(...this.b).filter(([k, l]) => !(k === this.a[0] && l === this.a[1]));
     const [ax, az] = W.nodePos(...this.a), [bx, bz] = W.nodePos(...this.b); const d1 = [bx - ax, bz - az]; const l1 = Math.hypot(...d1);
     const gentle = opts.filter((n) => { const [cx, cz] = W.nodePos(...n); const d2 = [cx - bx, cz - bz]; return (d1[0] * d2[0] + d1[1] * d2[1]) / (l1 * Math.hypot(...d2)) > -0.5; });
     if (gentle.length) opts = gentle;
-    const c = opts.length ? opts[Math.floor(Math.random() * opts.length)] : this.a;
+    const c = next || (opts.length ? opts[Math.floor(Math.random() * opts.length)] : this.a);
     const turn = W.turnPath(this.a[0], this.a[1], this.b[0], this.b[1], c[0], c[1], this.li);
     const straight = (c[0] - this.b[0]) === (this.b[0] - this.a[0]) && (c[1] - this.b[1]) === (this.b[1] - this.a[1]);
     this.path.push(turn, straight ? 0 : 1);
@@ -134,7 +134,8 @@ export class TrafficDriver {
     if (Math.abs(v) < 0.5) this.stuckLong = (this.stuckLong || 0) + dt; else this.stuckLong = 0;
     if (this.reverseT > 0) { this.reverseT -= dt; c.throttle = 0; c.brake = 1; c.noReverse = false; c.steer = -this.revSteer; return; }
     if (target > 3 && Math.abs(v) < 0.6) { this.stuckT += dt; if (this.stuckT > 2.5) { this.stuckT = 0; this.reverseT = 1.4; this.revSteer = pursue(car, tx, tz); } } else this.stuckT = 0;
-    c.steer = pursue(car, this.yieldT > 0 ? tx - car.left.x * 1.6 : tx, this.yieldT > 0 ? tz - car.left.z * 1.6 : tz);
+    const lo = (this.yieldT > 0 ? -1.6 : 0) + (this.weave || 0); // move over for a siren / swing out to pass
+    c.steer = pursue(car, tx + car.left.x * lo, tz + car.left.z * lo);
     speedCtl(car, target);
     car.signal = this.upcomingTurn(x, z);
     car.hazard = this.stuckLong > 8 || car.health < 250; if (this.fleeing) car.signal = null;
@@ -152,6 +153,96 @@ export class TrafficDriver {
       return cr < -0.3 ? 'L' : cr > 0.3 ? 'R' : null;
     }
     return null;
+  }
+}
+
+// ---------------- autopilot (the roadster's) ----------------
+// Drives the player's car to a point like traffic does (lanes, lights, queues), along the shortest road route.
+// chill: easy pace; normal: city traffic; taxi: New York cabbie — flat out, through reds, swings out to pass, leans on the horn.
+// the road the car is on right now, as (node behind, node ahead) in the direction it's facing
+function startNodes(W, car) {
+  const x = car.pos.x, z = car.pos.z; let best = null, bs = 1e9;
+  const n0 = W.nearestNode(x, z); const seen = new Set();
+  for (const n of [n0, ...W.neighbors(...n0)]) for (const nb of W.neighbors(...n)) {
+    const key = [n, nb].map((q) => q.join(',')).sort().join('|'); if (seen.has(key)) continue; seen.add(key);
+    const [x0, z0] = W.nodePos(...n), [x1, z1] = W.nodePos(...nb); const vx = x1 - x0, vz = z1 - z0, L2 = vx * vx + vz * vz || 1;
+    const t = ((x - x0) * vx + (z - z0) * vz) / L2; if (t < -0.15 || t > 1.15) continue;
+    const lat = Math.abs((x - x0) * vz - (z - z0) * vx) / Math.sqrt(L2); if (lat < bs) { bs = lat; best = vx * car.fwd.x + vz * car.fwd.z >= 0 ? [n, nb] : [nb, n]; }
+  }
+  if (best) return best;
+  let b = null, bd = -2; for (const nb of W.neighbors(...n0)) { const [x0, z0] = W.nodePos(...n0), [x1, z1] = W.nodePos(...nb); const d = ((x1 - x0) * car.fwd.x + (z1 - z0) * car.fwd.z) / Math.hypot(x1 - x0, z1 - z0); if (d > bd) { bd = d; b = nb; } }
+  return [n0, b || n0];
+}
+export const AUTOPILOT_MODES = { chill: { name: 'Chill', cruise: 8 }, normal: { name: 'Normal', cruise: 13.5 }, taxi: { name: 'NY Taxi', cruise: 14 } };
+// shortest road route that doesn't start with a U-turn back to `ban` (unless that's the only way)
+function routeNoBack(W, from, to, ban) {
+  const N = NB + 1, key = (k, l) => l * N + k; const prev = new Map(); const q = [from]; prev.set(key(...from), null); let found = false;
+  while (q.length) {
+    const cur = q.shift(); if (cur[0] === to[0] && cur[1] === to[1]) { found = true; break; }
+    for (const nb of W.neighbors(...cur)) { if (cur === from && ban && nb[0] === ban[0] && nb[1] === ban[1]) continue; const kk = key(...nb); if (!prev.has(kk)) { prev.set(kk, cur); q.push(nb); } }
+  }
+  if (!found) return W.route(from, to);
+  const path = []; let c = to; while (c) { path.unshift(c); c = prev.get(key(...c)); } return path;
+}
+// the road (pair of nodes) a point sits on
+function edgeAt(W, x, z) {
+  const n0 = W.nearestNode(x, z); let best = null, bs = 1e9;
+  for (const n of [n0, ...W.neighbors(...n0)]) for (const nb of W.neighbors(...n)) {
+    const [x0, z0] = W.nodePos(...n), [x1, z1] = W.nodePos(...nb); const vx = x1 - x0, vz = z1 - z0, L2 = vx * vx + vz * vz || 1;
+    const t = clamp(((x - x0) * vx + (z - z0) * vz) / L2, 0, 1); const d = Math.hypot(x0 + vx * t - x, z0 + vz * t - z); if (d < bs) { bs = d; best = [n, nb]; }
+  }
+  return best || [n0, n0];
+}
+export class AutopilotDriver extends TrafficDriver {
+  constructor(game, car, dest, mode) {
+    _W = game.world; const [a, b] = startNodes(game.world, car);
+    super(game, car, a, b, 0);
+    this.dest = dest; this.mode = mode; this.arrived = false; this.weave = 0; this.weaveT = 0;
+    this.goal = game.world.roadSnap(dest[0], dest[1]); this.goalEdge = edgeAt(game.world, this.goal[0], this.goal[1]);
+    this.plan(a, b);
+  }
+  // route to whichever end of the destination's road is nearer, then turn onto that road towards the other end
+  plan(a, b) {
+    const W = this.game.world, car = this.car; this.cruise = AUTOPILOT_MODES[this.mode].cruise; this.fleeing = this.mode === 'taxi'; this.panicT = this.fleeing ? 1e9 : 0;
+    this.path.set([[car.pos.x, car.pos.z], this.path.pts[1]], [0, 0]); this.path.stopIdx = 1; // from here to the end of this block, not back to its start
+    const [e0, e1] = this.goalEdge; const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+    let q;
+    if ((same(a, e0) && same(b, e1)) || (same(a, e1) && same(b, e0))) { // already on that road
+      const [bx, bz] = W.nodePos(...b), [ax, az] = W.nodePos(...a); const ahead = (this.goal[0] - car.pos.x) * (bx - ax) + (this.goal[1] - car.pos.z) * (bz - az) > 0;
+      q = ahead ? [] : [...routeNoBack(W, b, a, a).slice(1), b];
+    } else {
+      const r0 = routeNoBack(W, b, e0, a), r1 = routeNoBack(W, b, e1, a);
+      q = r0.length <= r1.length ? [...r0.slice(1), e1] : [...r1.slice(1), e0];
+    }
+    this.queue = q; this.final = false;
+  }
+  reroute() { const [a, b] = startNodes(this.game.world, this.car); this.begin(a, b, this.li); this.plan(a, b); }
+  extend() {
+    if (this.queue.length) return super.extend(this.queue.shift());
+    if (!this.final) { this.final = true; this.path.push([this.goal], 0); this.path.stopIdx = this.path.pts.length - 1; }
+  }
+  get remaining() { // metres along the planned roads
+    const W = this.game.world, car = this.car; let d = 0, px = car.pos.x, pz = car.pos.z;
+    for (const n of [this.b, ...this.queue.slice(0, -1)]) { const [x, z] = W.nodePos(...n); d += Math.hypot(x - px, z - pz); px = x; pz = z; }
+    return d + Math.hypot(this.goal[0] - px, this.goal[1] - pz);
+  }
+  update(dt) {
+    const car = this.car, g = this.game, c = car.ctrl;
+    const dg = Math.hypot(this.goal[0] - car.pos.x, this.goal[1] - car.pos.z);
+    if (this.arrived || (this.queue.length <= 1 && dg < 10) || (dg < 6 && car.speed < 3)) { this.arrived = true; c.throttle = 0; c.brake = 1; c.steer = 0; car.signal = null; return; }
+    if (this.mode === 'taxi') { // somebody slow ahead in our lane: swing out round them, horn on
+      this.weaveT -= dt; if (this.weaveT <= 0) this.weave = 0;
+      for (const o of g.cars) {
+        if (o === car) continue; const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
+        if (f > 3 && f < 24 && Math.abs(l) < 1.9 && o.speed < car.speed + 2) { this.weave = 3.1; this.weaveT = 1.3; if (this.honkT <= 0) { this.honkT = 1.2; g.audio.honk(car.pos, 0.8); } break; }
+      }
+    }
+    // never just sit there: off the route -> plan again; nosed into something that isn't going anywhere -> back out
+    if ((this.path.lat || 0) > 7) { this.offT = (this.offT || 0) + dt; if (this.offT > 2.5) { this.offT = 0; this.reroute(); } } else this.offT = 0;
+    const queued = this.blockedT > 3.5 && g.cars.some((o) => { if (o === car || o.dead || !o.driver) return false; const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z; return f > 0 && f < car.ez + o.ez + 6 && Math.abs(l) < 2.4; }); // (waiting in line at a light isn't stuck)
+    if (this.blockedT > (queued ? 20 : 3.5) && !(this.reverseT > 0)) { this.blockedT = 0; this.reverseT = 1.6; this.revSteer = c.steer || 0.6; this.unstuck = (this.unstuck || 0) + 1; if (this.unstuck % 3 === 0) this.reroute(); }
+    super.update(dt);
+    if (this.mode === 'chill' && !(this.reverseT > 0)) c.throttle *= 0.6;
   }
 }
 

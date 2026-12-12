@@ -62,7 +62,7 @@ export const DISTRICTS = {
 // landmarks by grid cell [i, j]
 export const LANDMARKS = {
   police: [6, 6], hospital: [9, 9], tower: [10, 5], dealer: [6, 2],
-  spray: [[2, 8], [13, 9]], store: [[5, 9], [13, 6]],
+  spray: [[2, 8], [13, 9]], store: [[5, 9], [13, 6]], mods: [[4, 7], [11, 10]], // mods: Lost Angels Customs
   market: [[3, 4], [6, 9], [12, 8], [10, 2], [14, 3]],
   parks: { '12,2': 'Griffin Park', '14,5': 'Echo Park', '7,8': 'MacArthy Park', '4,10': 'Inglewould Park' },
   megaPark: [4, 10], rampPark: [14, 5],
@@ -72,6 +72,19 @@ export const LANDMARKS = {
 CITY.BEACH_Z0 = 2 * CITY.P - CITY.HALF;   // -528: north end of the sand
 CITY.BEACH_Z1 = 11 * CITY.P - CITY.HALF;  // 264: south end
 CITY.PIER_Z = 132;
+// Lost Angels Customs: accessories for the car you drive in. auto = the gun picks its own targets (switchable off);
+// manual = it fires where you aim. Upgrading manual -> auto costs the difference.
+export const MODS = {
+  pushbar: { name: 'Pushbar', price: 250 },
+  minigun: { name: 'Roof Minigun', manual: 20000, auto: 50000 },
+  laser: { name: 'Laser Cannon', manual: 45000, auto: 75000, cool: 10 },
+  missiles: { name: 'Missile Pods', manual: 9000, auto: 15000, max: 6 },
+  ammo: { price: 150, n: 100 },   // a belt of minigun rounds
+  missile: { price: 350 },        // each, up to 6 loaded
+  autopilot: { name: 'Autopilot', price: 7500, car: 'volt' },
+  paint: { price: 500 },
+};
+export const CAR_WEAPONS = ['minigun', 'laser', 'missiles'];
 // every job pays this much more than its base rate
 export const JOB_PAY = 1.5;
 
