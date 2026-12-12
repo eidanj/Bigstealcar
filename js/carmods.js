@@ -94,7 +94,7 @@ function missilePods(t) {
 
 export class CarMods {
   constructor(game) {
-    this.g = game; this.missiles = []; this.lock = null; this.lockT = 0; this.beam = null; this.fireHeld = false; this.msgT = 0; this.sndT = 0;
+    this.g = game; this.missiles = []; this.lock = null; this.locks = {}; this.beam = null; this.fireHeld = false; this.msgT = 0; this.sndT = 0;
     this.el = document.getElementById('carArms'); this.lockEl = document.getElementById('lockBox'); this._hud = '';
   }
   // ===================== owning + buying =====================
@@ -124,7 +124,7 @@ export class CarMods {
       const P = MODS[item]; const auto = opt === 'auto'; const cur = m[item];
       if (cur && (cur.auto || !auto)) return 'Already fitted.';
       err = pay(cur ? P.auto - P.manual : auto ? P.auto : P.manual);
-      if (!err) { m[item] = { auto, aim: auto, ...(item === 'laser' ? { mode: (cur && cur.mode) || 'single' } : {}) }; if (!cur) m.sel = item; if (item === 'minigun' && !cur) m.ammo = Math.max(m.ammo || 0, 100); }
+      if (!err) { m[item] = { auto, aim: auto, ...(item === 'laser' ? { mode: (cur && cur.mode) || 'single', autoFire: true } : {}) }; if (!cur) m.sel = item; if (item === 'minigun' && !cur) m.ammo = Math.max(m.ammo || 0, 100); }
     } else if (item === 'ammo') { if (!m.minigun) return 'Fit a minigun first.'; err = pay(MODS.ammo.price); if (!err) m.ammo = (m.ammo || 0) + MODS.ammo.n; }
     else if (item === 'rocket' || item === 'rockets') {
       if (!m.missiles) return 'Fit missile pods first.'; const room = MODS.missiles.max - (m.rockets || 0); if (room <= 0) return 'Pods are full (6 missiles).';
@@ -164,7 +164,7 @@ export class CarMods {
   }
   aimPoint(o) { return o.wheels ? _d.copy(o.pos) : _d.set(o.pos.x, o.pos.y + 1.15 * (o.scale || 1), o.pos.z); }
   // best thing to lock onto for this weapon: closest to where the nose (or for the roof gun, the camera) points
-  findLock(car, w) {
+  findLock(car, w, prev) {
     const g = this.g, Mo = MOUNT[w], A = car.acc; const from = this.muzzle(car, w); if (!from) return null;
     const cands = [];
     const look = w === 'minigun' ? (() => { const d = _c; g.camera.getWorldDirection(d); d.y = 0; return d.normalize(); })() : car.fwd;
@@ -172,7 +172,7 @@ export class CarMods {
       const p = this.aimPoint(o); const dx = p.x - car.pos.x, dz = p.z - car.pos.z; const dist = Math.hypot(dx, dz); if (dist > Mo.range || dist < 2) return;
       const f = (dx * car.fwd.x + dz * car.fwd.z) / dist, ang = Math.acos(clamp(f, -1, 1)); if (ang > Mo.yaw) return;
       const la = Math.acos(clamp((dx * look.x + dz * look.z) / dist, -1, 1));
-      cands.push({ o, score: dist * (1 + la * 1.4) - (o === (this.lock && this.lock.o) ? 25 : 0) });
+      cands.push({ o, score: dist * (1 + la * 1.4) - (o === prev ? 25 : 0) });
     };
     for (const o of g.cars) if (this.isTarget(car, o)) add(o);
     for (const h of g.walkers()) if (this.isTarget(car, h)) add(h);
@@ -213,12 +213,15 @@ export class CarMods {
   // driver controls (called from the game's controls while you drive)
   controls(dt, inp, car) {
     const g = this.g; const W = this.weapons(car);
-    if (inp.hit('KeyT')) { if (W.length) g.openShop(null, 'arms'); else g.hud.help('No car weapons fitted. Visit ~o~Lost Angels Customs~w~ (orange ~o~C~w~ on the map).', 3); return; }
+    if (inp.hit('KeyT', 'TapArms')) { if (W.length) g.openShop(null, 'arms'); else g.hud.help('No car weapons fitted. Visit ~o~Lost Angels Customs~w~ (orange ~o~C~w~ on the map).', 3); return; }
     if (!W.length) { this.fireHeld = false; return; }
     const m = car.mods; const pick = (w) => { if (m[w] && m.sel !== w) { m.sel = w; g.audio.ui(); this.lock = null; } };
     if (inp.hit('Digit1')) pick('minigun'); if (inp.hit('Digit2')) pick('laser'); if (inp.hit('Digit3')) pick('missiles');
     if (inp.wheel) { const i = W.indexOf(this.sel(car)); pick(W[(i + Math.sign(inp.wheel) + W.length) % W.length]); inp.wheel = 0; }
-    const firing = inp.down('Mouse0') && g.lockControls <= 0; this.pressed = firing && !this.fireHeld; this.fireHeld = firing;
+    // touch: a fire button per weapon (pressing one picks that weapon); dragging it aims
+    const TB = { minigun: 'FireGun', laser: 'FireLaser', missiles: 'FireMsl' };
+    for (const w of W) if (inp.hit(TB[w])) pick(w);
+    const firing = (inp.down('Mouse0') || inp.down(TB[this.sel(car)])) && g.lockControls <= 0; this.pressed = firing && !this.fireHeld; this.fireHeld = firing;
   }
   update(dt) {
     const g = this.g; this.msgT -= dt;
@@ -226,22 +229,29 @@ export class CarMods {
     const car = g.playerCar; const live = g.state === 'play' && car && !car.dead && car.acc;
     if (!live || !this.armed(car)) { this.lock = null; this.stopBeam(); this.hud(null); if (car && car.acc && car.acc.gun) this.spinDown(car, dt); return; }
     car.group.updateMatrixWorld(true);
-    const m = car.mods, w = this.sel(car), spec = m[w]; const auto = spec.auto && spec.aim;
-    // lock-on (auto aim) a few times a second; the crosshair otherwise
-    this.lockT -= dt; if (auto && this.lockT <= 0 && !(this.beam && this.beam.o)) { this.lockT = 0.2; this.lock = this.findLock(car, w); }
-    if (!auto && !(this.beam && this.beam.o)) this.lock = null;
-    if (this.lock && !this.isTarget(car, this.lock.o)) this.lock = null;
-    const aim = this.lock ? this.aimPoint(this.lock.o).clone() : this.crossAim(car);
-    const A = car.acc;
-    // idle turrets follow the aim too
-    if (A.gun) this.point(car, A.gun, 'minigun', w === 'minigun' ? aim : _b.copy(car.pos).addScaledVector(car.fwd, 30), dt);
-    if (A.laser) this.point(car, A.laser, 'laser', w === 'laser' ? aim : _b.copy(car.pos).addScaledVector(car.fwd, 30), dt);
+    const m = car.mods, w = this.sel(car), spec = m[w]; const auto = spec.auto && spec.aim; const A = car.acc;
+    // lock-on (auto aim) a few times a second, per weapon; the crosshair otherwise
+    this.lock = auto ? this.track(car, w, dt) : null; if (this.lock) this.lock = { o: this.lock };
+    const cross = this.crossAim(car); const aim = this.lock ? this.aimPoint(this.lock.o).clone() : cross;
+    // the laser fires itself (auto aim + auto fire): it hunts its own target whatever weapon you're using
+    const L = m.laser, lAuto = !!(L && L.auto && L.aim && L.autoFire !== false);
+    const lTgt = this.beam && this.beam.o ? this.beam.o : lAuto ? (w === 'laser' && this.lock ? this.lock.o : this.track(car, 'laser', dt)) : null;
+    const lAim = lTgt ? this.aimPoint(lTgt).clone() : w === 'laser' ? aim : _b.copy(car.pos).addScaledVector(car.fwd, 30);
+    // turrets: the one in use follows the aim, the laser its own target, the rest look ahead
+    if (A.gun) this.point(car, A.gun, 'minigun', w === 'minigun' ? aim : _c.copy(car.pos).addScaledVector(car.fwd, 30), dt);
+    if (A.laser) this.point(car, A.laser, 'laser', lAim, dt);
     const fire = this.fireHeld, press = this.pressed; this.pressed = false;
     if (w === 'minigun') this.minigun(dt, car, aim, fire); else this.spinDown(car, dt);
-    if (w === 'laser') this.laser(dt, car, aim, fire, press); else this.stopBeam();
+    if (L) this.laser(dt, car, lAim, w === 'laser' && fire, w === 'laser' && press, lAuto && lTgt && !this.beam ? lTgt : null);
     if (w === 'missiles' && press) this.launch(car, aim);
     car.laserCool = Math.max(0, (car.laserCool || 0) - dt);
     this.hud(car, w, auto);
+  }
+  track(car, w, dt) { // a weapon's current lock-on target (re-picked 5 times a second, sticky)
+    const L = this.locks[w] || (this.locks[w] = { o: null, t: 0 }); L.t -= dt;
+    if (L.o && !this.isTarget(car, L.o)) { L.o = null; L.t = 0; }
+    if (L.t <= 0) { L.t = 0.2; const r = this.findLock(car, w, L.o); L.o = r ? r.o : null; }
+    return L.o;
   }
   say(msg) { if (this.msgT > 0) return; this.msgT = 2.5; this.g.hud.help(msg, 2.5); }
   crime(hitCar, p) { const g = this.g; if (hitCar.driver === 'ai') g.wanted.crime(hitCar.role === 'police' ? 8 : 2, null, { direct: hitCar.role === 'police', type: 'shootcar', victim: hitCar, x: p.x, z: p.z }); }
@@ -277,7 +287,7 @@ export class CarMods {
       if (o.dead && !o.burnt) g.explosives.blowEngine(o, 'player');
     } else g.weapons.damageChar(o, amount, d, true, false);
   }
-  laser(dt, car, aim, fire, press) {
+  laser(dt, car, aim, fire, press, autoTgt) {
     const g = this.g, A = car.acc, m = car.mods; if (!A.laser) return; const spec = m.laser;
     const tip = A.laser.muzzle.getWorldPosition(new V3());
     A.laser.lens.material.emissiveIntensity = car.laserCool > 0 ? 0.6 : 2.4 + Math.sin(g.t * 6) * 0.4;
@@ -291,16 +301,23 @@ export class CarMods {
       else if (hit) g.effects.sparksAt(hit.point, 1, null, 2, 0.8);
       g.effects.glow.emit(end.x, end.y, end.z, 0, 0.2, 0, 0.12, 1.2, 1.6, 3, 0.4, 0.3, 0.9);
       if ((b.snd -= dt) <= 0) { b.snd = 0.12; g.audio.burst && g.audio.burst(1800, 0.25, 0.12, 0.12); }
-      const done = !fire || b.t >= 2.5 || (b.o && (b.o.dead || (b.o.state && b.o.state !== 'walk')));
+      const done = (!fire && !b.auto) || b.t >= 2.5 || (b.o && (b.o.dead || (b.o.state && b.o.state !== 'walk')));
       if (done) { this.stopBeam(); car.laserCool = MODS.laser.cool; }
       return;
     }
     if (this.flashT > 0) { this.flashT -= dt; this.drawBeam(this.flashA, this.flashB, 0.05 + this.flashT * 0.25); if (this.flashT <= 0) this.hideBeam(); }
+    if (!press && autoTgt && car.laserCool <= 0) { // auto fire: shoot the locked target as soon as we're charged and pointing at it
+      const tip2 = A.laser.muzzle.getWorldPosition(new V3()); const want = this.aimPoint(autoTgt).clone().sub(tip2).normalize();
+      if (want.dot(this.barrelDir(A.laser)) > 0.985 && this.sight(car, tip2, autoTgt)) {
+        if (spec.mode === 'beam') { this.beam = { o: autoTgt, t: 0, snd: 0, auto: true }; g.audio.burst && g.audio.burst(900, 0.5, 0.4, 0.25); return; }
+        press = true; aim = this.aimPoint(autoTgt).clone();
+      }
+    }
     if (!press) return;
     if (car.laserCool > 0) { this.msgT = 0; this.say(`Laser recharging: ~y~${car.laserCool.toFixed(1)} s`); g.audio.empty && g.audio.empty(); return; }
     const d = aim.clone().sub(tip).normalize(); const bd = this.barrelDir(A.laser); if (d.dot(bd) < 0.9) d.copy(bd);
     if (spec.mode === 'beam') { // lock on: the auto-aim target, or whatever is under the crosshair
-      let o = this.lock && this.lock.o; if (!o) { const h = g.weapons.raycast(tip, d, 0.2, 260, g.player.char, car); o = h && (h.kind === 'car' ? h.car : h.kind === 'char' ? h.ch : null); }
+      let o = autoTgt || (this.lock && this.lock.o); if (!o) { const h = g.weapons.raycast(tip, d, 0.2, 260, g.player.char, car); o = h && (h.kind === 'car' ? h.car : h.kind === 'char' ? h.ch : null); }
       this.beam = { o: o || null, t: 0, snd: 0 }; g.audio.burst && g.audio.burst(900, 0.5, 0.4, 0.25); return;
     }
     const hit = g.weapons.raycast(tip, d, 0.2, 260, g.player.char, car); const end = hit ? hit.point : tip.clone().addScaledVector(d, 260);
@@ -362,10 +379,12 @@ export class CarMods {
   // ---------- HUD: the weapon icon (click / [T] to customize) and the lock-on box ----------
   hud(car, w, auto) {
     const g = this.g, el = this.el; if (!el) return;
+    const fit = car && w ? `${this.weapons(car).join(' ')}|${w}` : '';
+    if (fit !== this._fit) { this._fit = fit; const B = document.body.classList; const ws = car && w ? this.weapons(car) : []; B.toggle('cw', ws.length > 0); for (const x of CAR_WEAPONS) { B.toggle('cw-' + x, ws.includes(x)); B.toggle('cwsel-' + x, x === w); } }
     if (!car || !w) { if (this._hud !== '') { this._hud = ''; el.classList.add('hidden'); } this.lockEl.classList.add('hidden'); return; }
     const m = car.mods; const cool = car.laserCool || 0;
     const ammo = w === 'minigun' ? `${m.ammo || 0}` : w === 'laser' ? (this.beam ? 'FIRING' : cool > 0 ? `${cool.toFixed(1)}s` : 'READY') : `${m.rockets || 0}/6`;
-    const mode = w === 'laser' ? (m.laser.mode === 'beam' ? 'BEAM' : 'SINGLE') : '';
+    const mode = w === 'laser' ? (m.laser.mode === 'beam' ? 'BEAM' : 'SINGLE') + (auto && m.laser.autoFire !== false ? ' · AUTO FIRE' : '') : '';
     const key = `${w}|${ammo}|${auto}|${mode}|${this.lock ? 1 : 0}|${g.touch}`;
     if (key !== this._hud) {
       this._hud = key; el.classList.remove('hidden');

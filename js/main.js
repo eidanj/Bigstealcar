@@ -596,7 +596,7 @@ class Game {
     if (this.playerCar) {
       const car = this.playerCar;
       // Shift+A: the roadster's autopilot menu (or switch it off)
-      if (inp.hit('KeyA') && inp.down('ShiftLeft', 'ShiftRight') && !car.flying && !car.isHeli) { this.autopilotMenu(car); return; }
+      if (((inp.hit('KeyA') && inp.down('ShiftLeft', 'ShiftRight')) || inp.hit('TapAuto')) && !car.flying && !car.isHeli) { this.autopilotMenu(car); return; }
       if (this.autopilot && (this.autopilot.car !== car || car.dead)) this.stopAutopilot();
       if (this.autopilot) {
         const shift = inp.down('ShiftLeft', 'ShiftRight'), takeOver = Math.abs(inp.moveY) > 0.25 || (!shift && Math.abs(inp.moveX) > 0.25) || inp.down('Space');

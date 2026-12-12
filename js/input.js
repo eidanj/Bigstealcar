@@ -70,6 +70,8 @@ export class Input {
         if (btn.dataset.toggle) { if (this.toggled.has(k)) this.toggled.delete(k); else this.toggled.add(k); btn.classList.toggle('on', this.toggled.has(k)); sync(); return; }
         this.ptr.set(id, { kind: 'btn', el: btn, key: k, look: !!btn.dataset.look, x, y }); btn.classList.add('on'); sync(); return;
       }
+      // HUD buttons under the touch layer: the autopilot button and the car-weapon icon
+      for (const [hid, key] of [['apBtn', 'TapAuto'], ['carArms', 'TapArms']]) { const h = document.getElementById(hid); if (!h || h.classList.contains('hidden')) continue; const r = h.getBoundingClientRect(); if (x > r.left - 8 && x < r.right + 8 && y > r.top - 8 && y < r.bottom + 8) { this.hits.add(key); return; } }
       // tapping the on-screen prompt ("F  Steal Vortex GT") does what it says
       const pr = this.promptEl; if (pr && pr.classList.contains('show')) { const r = pr.getBoundingClientRect(); if (x > r.left - 12 && x < r.right + 12 && y > r.top - 12 && y < r.bottom + 12) { this.hits.add('KeyF'); return; } }
       const onFoot = !document.body.classList.contains('driving');

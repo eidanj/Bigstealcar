@@ -460,3 +460,11 @@ body.armed:not(.heli) #touch .hfire { left: auto; right: calc(var(--sr) + var(--
 
 .cashBtn { background: #1f8f4e; color: #fff; border: 1px solid rgba(255,255,255,0.35); padding: 7px 14px; font: 700 14px/1 var(--big, Oswald, Arial); letter-spacing: 0.08em; cursor: pointer; min-width: 120px; }
 .cashBtn:active { transform: scale(0.96); } .cashBtn.done { background: #2bb673; }
+/* car weapons on touch: one fire button per fitted weapon (press = pick + fire, drag = aim) */
+#touch .wfire { display: none; width: calc(var(--u) * 1.12); height: calc(var(--u) * 0.86); font-size: calc(var(--u) * 0.2); letter-spacing: 0.06em; }
+#touch .wgun { right: calc(var(--sr) + var(--u) * 1.55); bottom: calc(var(--sb) + var(--u) * 2.8); background: rgba(229,57,53,0.5); }
+#touch .wlaser { right: calc(var(--sr) + var(--u) * 2.8); bottom: calc(var(--sb) + var(--u) * 2.8); background: rgba(255,40,80,0.42); }
+#touch .wmsl { right: calc(var(--sr) + var(--u) * 0.2); bottom: calc(var(--sb) + var(--u) * 3.15); background: rgba(255,140,26,0.5); }
+body.cw-minigun:not(.heli):not(.train) #touch .wgun, body.cw-laser:not(.heli):not(.train) #touch .wlaser, body.cw-missiles:not(.heli):not(.train) #touch .wmsl { display: flex; }
+body.cw:not(.heli) #touch .hfire { display: none !important; }
+body.cwsel-minigun #touch .wgun, body.cwsel-laser #touch .wlaser, body.cwsel-missiles #touch .wmsl { box-shadow: 0 0 0 3px #fff inset; }

@@ -191,6 +191,7 @@ export class UI {
     if (k === 'sel' && m[v]) m.sel = v;
     else if (k === 'aim' && m[w] && m[w].auto) m[w].aim = !m[w].aim;
     else if (k === 'mode' && m.laser) m.laser.mode = v;
+    else if (k === 'afire' && m.laser) m.laser.autoFire = v === 'on';
     else if (k === 'tgt') m.targets[v] = !m.targets[v];
     g.carMods.lock = null; g.audio.ui(); this.renderArms(''); g.saveGame();
   }
@@ -203,7 +204,10 @@ export class UI {
     }).join('') + '</div>');
     const spec = m[w];
     rows.push('<h5>AIM</h5><div class="armsRow">' + (spec.auto ? chip('aim', 'AUTO AIM', spec.aim) + chip('aim', 'MANUAL', !spec.aim) : '<p class="armsNote">Manual aim only: fire where the crosshair points. Upgrade to auto aim at <b>Lost Angels Customs</b>.</p>') + '</div>');
-    if (w === 'laser') rows.push('<h5>LASER MODE</h5><div class="armsRow">' + chip('mode:single', 'SINGLE SHOT', spec.mode !== 'beam') + chip('mode:beam', 'LOCK-ON BEAM', spec.mode === 'beam') + '</div><p class="armsNote">Single: two hits destroy a car. Beam: hold fire on a target for 2.5 s. Either way, 10 s to recharge.</p>');
+    if (w === 'laser') {
+      rows.push('<h5>LASER MODE</h5><div class="armsRow">' + chip('mode:single', 'SINGLE SHOT', spec.mode !== 'beam') + chip('mode:beam', 'LOCK-ON BEAM', spec.mode === 'beam') + '</div><p class="armsNote">Single: two hits destroy a car. Beam: locks on and burns through one in 2.5 s. Either way, 10 s to recharge.</p>');
+      if (spec.auto) rows.push('<h5>AUTO FIRE</h5><div class="armsRow">' + chip('afire:on', 'ON', spec.autoFire !== false) + chip('afire:off', 'OFF', spec.autoFire === false) + '</div><p class="armsNote">With auto aim on, the laser shoots whatever it locks onto (from your target list) the moment it\'s charged, even while you use another weapon.</p>');
+    }
     rows.push('<h5>AUTO AIM TARGETS</h5><div class="armsRow">' + [['police', 'POLICE'], ['traffic', 'TRAFFIC'], ['parked', 'PARKED CARS'], ['peds', 'PEDESTRIANS']].map(([k, l]) => chip(`tgt:${k}`, l, m.targets[k])).join('') + '</div>');
     const list = $('#shopList'); list.innerHTML = rows.join(''); $('#shopCash').textContent = fmtMoney(g.cash); $('#shopMsg').textContent = msg || '';
   }
