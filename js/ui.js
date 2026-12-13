@@ -40,13 +40,14 @@ const CONTROLS = [
   ['Weapons', [['Left mouse', 'Punch / shoot / throw'], ['Right mouse', 'Aim (sniper: scope · grenades: shows the arc)'], ['1-9, 0, -, = / wheel', 'Switch weapon'], ['R', 'Reload (C-4: detonate)'], ['B', 'Detonate C-4 (also from a car)'], ['F at a counter', 'Shop at Blast Barn']]],
   ['Police job', [['F at the station door', 'Join / start or end a shift'], ['H (tap)', 'Lights and siren in a cruiser'], ['H (hold)', 'Horn'], ['Right mouse at a suspect', 'Hold them at gunpoint'], ['Sprint into a runner', 'Tackle'], ['F next to a suspect', 'Arrest / write a ticket']]],
   ['Car dealership', [['F at the sales desk', 'Buy cars, deliver your own']]],
-  ['General', [['M', 'Map + waypoint'], ['Esc / P', 'Pause menu'], ['Click', 'Capture the mouse']]],
+  ['Phone', [['P', 'Phone: bring your car, call a cab, clock off work'], ['Metro platform: F', 'Board a train ($5) · F again to get off at a stop']]],
+  ['General', [['M', 'Map + waypoint'], ['Esc', 'Pause menu'], ['Click', 'Capture the mouse']]],
 ];
 const TOUCH_CONTROLS = [
   ['On foot', [['Left stick', 'Move (push to the edge to sprint)'], ['Drag right side', 'Look around'], ['FIRE', 'Punch / shoot (drag it to aim while firing)'], ['AIM', 'Aim over the shoulder (tap to toggle)'], ['JUMP', 'Jump'], ['F', 'Steal a car / shop (or tap the prompt)'], ['SWAP · RELOAD', 'Switch weapon · reload']]],
   ['Driving', [['GAS / BRAKE', 'Right thumb, slide between them (hold BRAKE to reverse)'], ['◀ ▶', 'Left thumb steering, slide between them'], ['DRIFT', 'Handbrake slide'], ['EXIT', 'Get out (bail out at speed)'], ['Signal arrows · ⚠', 'Turn signals · hazard lights'], ['HORN · RADIO · CAM', 'Horn, radio station, camera view'], ['FLIP', 'Appears when your car is on its roof'], ['Drag the screen', 'Look around the car']]],
   ['Police job', [['F at the station door', 'Join / start or end a shift'], ['HORN (tap)', 'Lights and siren in a cruiser'], ['AIM at a suspect', 'Hold them at gunpoint'], ['F next to a suspect', 'Arrest / write a ticket']]],
-  ['General', [['❚❚', 'Pause menu + map (tap the map to set a waypoint)'], ['⛶', 'Full screen on / off (if your browser supports it)']]],
+  ['General', [['❚❚', 'Pause menu + map (tap the map to set a waypoint)'], ['Phone button', 'Bring your car, call a cab, clock off work'], ['⛶', 'Full screen on / off (if your browser supports it)']]],
 ];
 const OPTS = {
   quality: [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']],
@@ -135,6 +136,7 @@ export class UI {
 
   // ---------- shops: gun store, car dealership, police front desk ----------
   openShop(kind = 'guns') {
+    if (kind === 'phone') { this.kind = kind; this.g.phone.show(); return; }
     this.kind = kind; const s = $('#shop'); s.classList.remove('hidden'); s.dataset.kind = kind;
     const head = { guns: ['BLAST BARN', 'GUNS · AMMO · ARMOR', 'LEAVE COUNTER'], dealer: ['BIG DEAL AUTOS', 'NEW · USED · BIGGER', 'LEAVE SHOWROOM'], police: ['SAN ALTEKZ PD', 'FRONT DESK · TO PROTECT AND SERVE', 'LEAVE DESK'],
       mods: ['LOST ANGELS CUSTOMS', 'ARMOR · WEAPONS · AUTOPILOT · PAINT', 'DRIVE OUT'], arms: ['CAR WEAPONS', 'AIM · MODE · TARGETS', 'CLOSE'], auto: ['AUTOPILOT', 'PICK A SPOT · PICK A MOOD · GO', 'CANCEL'] }[kind];
@@ -271,7 +273,7 @@ export class UI {
     }
     $('#shopList').innerHTML = rows.join(''); $('#shopCash').textContent = fmtMoney(g.cash); $('#shopMsg').textContent = msg || '';
   }
-  closeShop() { $('#shop').classList.add('hidden'); }
+  closeShop() { $('#shop').classList.add('hidden'); if (this.g.phone) this.g.phone.hide(); }
   renderShop(msg) {
     const g = this.g, W = g.weapons; const rows = [];
     const stat = (label, v) => `<span>${label}<i><em style="width:${Math.round(clamp(v, 0.04, 1) * 100)}%"></em></i></span>`;

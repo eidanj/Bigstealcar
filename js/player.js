@@ -60,12 +60,16 @@ export class Player {
     // your own totaled car: pay to have it fixed on the spot
     const wreck = st ? null : g.cars.find((c) => c.dead && c.personal && Math.hypot(c.pos.x - ch.pos.x, c.pos.z - ch.pos.z) < Math.max(c.ex, c.ez) + 2.2);
     if (wreck && g.lockControls <= 0) { g.hud.prompt(`[F] Repair your ${wreck.type.name} · ~g~$200`); if (input.hit('KeyF', 'KeyE')) g.dealer.repairWreck(wreck); this.hurtT += dt; return; }
+    // the cab you called, waiting for you
+    if (!st && g.phone && g.phone.footPrompt(ch, input)) { this.hurtT += dt; return; }
     // car prompt + enter
     const car = st ? null : this.nearestCar();
     // the hospital's EMS desk, and loading a patient on an EMS call
     const hs = g.world.specials.hospital;
     if (hs && hs.desk && !g.indoor && Math.hypot(ch.pos.x - hs.desk[0], ch.pos.z - hs.desk[1]) < 2.6 && g.lockControls <= 0) { g.hud.prompt(g.medic.deskPrompt()); if (input.hit('KeyF', 'KeyE')) g.medic.desk(); this.hurtT += dt; return; }
     if (g.medic && g.medic.footPrompt(ch, input)) { this.hurtT += dt; return; }
+    // on a Metro platform: the next train, or board the one that's in
+    if (!st && g.metro && g.metro.footPrompt(ch, input)) { this.hurtT += dt; return; }
     // Metro station entrance: start a shift as a train conductor
     if (!g.indoor && !st && g.metro) { const mk = g.metro.kioskNear(ch.pos.x, ch.pos.z); if (mk && g.lockControls <= 0) { g.hud.prompt(`[F] Work as a ~y~Metro conductor~w~ · ${mk.name}`); if (input.hit('KeyF', 'KeyE')) g.metro.startShift(mk); this.hurtT += dt; return; } }
     // doors: walk into a building, or back out of the room you're in

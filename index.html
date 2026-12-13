@@ -105,6 +105,7 @@
       <button data-key="Escape" class="tb sm" aria-label="Pause">❚❚</button>
       <button class="tb sm fsBtn" data-fs="1" aria-label="Full screen"><svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="4"><path d="M6 15V6h9M25 6h9v9M34 25v9h-9M15 34H6v-9"/></svg></button>
       <button data-key="KeyV" class="tb sm">CAM</button>
+      <button data-key="KeyP" class="tb sm phoneBtn" aria-label="Phone"><svg viewBox="0 0 40 40"><rect x="12" y="4" width="16" height="32" rx="3.5" fill="none" stroke="#fff" stroke-width="3"/><circle cx="20" cy="31" r="1.8" fill="#fff"/></svg></button>
       <button data-key="KeyQ" class="tb sm car">RADIO</button>
     </div>
   </div>
@@ -118,6 +119,17 @@
       <div class="shopMsg" id="shopMsg"></div>
       <div class="shopFoot"><span><kbd>Click</kbd> buy &nbsp; <kbd>Esc</kbd> leave</span><button id="shopClose">LEAVE COUNTER</button></div>
     </div>
+  </div>
+
+  <!-- ================= PHONE (P) ================= -->
+  <div id="phone" class="hidden">
+    <div class="phFrame">
+      <div class="phStatus"><span id="phTime">10:12</span><i class="phCam"></i><span id="phCash">$0</span></div>
+      <div class="phTitle"><button class="phBack" data-ph="home" aria-label="Back">‹</button><b id="phHead">LOST ANGELS</b><button class="phX" data-ph="close" aria-label="Close phone">✕</button></div>
+      <div id="phBody"></div>
+      <div class="phDock"><button class="phHomeBtn" data-ph="home" aria-label="Home"></button></div>
+    </div>
+    <div class="phKeys"><kbd>P</kbd> put the phone away</div>
   </div>
 
   <!-- ================= PAUSE (GTA style) ================= -->

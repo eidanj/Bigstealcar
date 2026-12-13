@@ -111,7 +111,12 @@ export class Character {
     if (this.state !== 'walk') return;
     const a = this.onGround ? accel : accel * 0.25;
     this.vel.x = damp(this.vel.x, wish.x, a, dt); this.vel.z = damp(this.vel.z, wish.z, a, dt);
-    if (jump && this.onGround) { this.vel.y = 5.4; this.onGround = false; this.game.audio && this.game.audio.jump && this.game.audio.jump(this.pos); }
+    if (jump && this.onGround) {
+      this.vel.y = 5.4; this.onGround = false; this.game.audio && this.game.audio.jump && this.game.audio.jump(this.pos);
+      const ws = Math.hypot(wish.x, wish.z), sp = Math.hypot(this.vel.x, this.vel.z); const fx = ws > 0.1 ? wish.x / ws : sp > 0.5 ? this.vel.x / sp : Math.sin(this.yaw), fz = ws > 0.1 ? wish.z / ws : sp > 0.5 ? this.vel.z / sp : Math.cos(this.yaw);
+      const top = world.roofAt(this.pos.x + fx * 0.75, this.pos.z + fz * 0.75, this.pos.y + 1.0); const up = top - this.pos.y;
+      if (up > 0.55 && up < 1.6) { this.vel.y = Math.sqrt(2 * 18 * (up + 0.05)); if (sp < 2) { this.vel.x += fx * 2; this.vel.z += fz * 2; } } // climb up
+    }
     this.vel.y -= 18 * dt;
     this.pos.addScaledVector(this.vel, dt);
     this.collide(world);
@@ -122,7 +127,7 @@ export class Character {
     this.speed = Math.hypot(this.vel.x, this.vel.z);
   }
   groundAt(world) {
-    let gy = world.ground(this.pos.x, this.pos.z, GI);
+    let gy = world.surface(this.pos.x, this.pos.z, this.pos.y, GI, 0.3); // (rooftops, platforms and the viaduct hold you up)
     // stand on cars
     for (const car of this.game.cars) {
       const dx = this.pos.x - car.pos.x, dz = this.pos.z - car.pos.z; if (dx * dx + dz * dz > 9) continue;
@@ -168,7 +173,7 @@ export class Character {
     if (this.state === 'ragdoll') {
       this.vel.y -= 16 * dt; this.pos.addScaledVector(this.vel, dt);
       const w = this.rAng.length(); if (w > 1e-4) { _q.setFromAxisAngle(_v.copy(this.rAng).multiplyScalar(1 / w), w * dt); this.rq.premultiply(_q).normalize(); }
-      this.collide(world); _v.copy(AY).applyQuaternion(this.rq); const gy = world.ground(this.pos.x, this.pos.z) + 0.14 + 0.72 * Math.abs(_v.y);
+      this.collide(world); _v.copy(AY).applyQuaternion(this.rq); const gy = world.surface(this.pos.x, this.pos.z, this.pos.y - 0.2, null, 0.3) + 0.14 + 0.72 * Math.abs(_v.y);
       if (this.pos.y < gy) {
         this.pos.y = gy; if (this.vel.y < -1.5) { this.vel.y = -this.vel.y * 0.32; this.rAng.multiplyScalar(0.6); this.game.audio && this.game.audio.thud(this.pos, 0.25); } else this.vel.y = 0;
         const f = Math.min(1, 5 * dt); this.vel.x *= 1 - f; this.vel.z *= 1 - f; this.rAng.multiplyScalar(1 - Math.min(1, 3 * dt));
@@ -179,12 +184,12 @@ export class Character {
       // settle flat on the back, feet toward where we came from
       const yawNow = Math.atan2(2 * (this.rq.w * this.rq.y + this.rq.x * this.rq.z), 1 - 2 * (this.rq.y * this.rq.y + this.rq.x * this.rq.x));
       _q.setFromAxisAngle(AY, yawNow); _q2.setFromAxisAngle(AX, -Math.PI / 2); _q.multiply(_q2);
-      this.rq.slerp(_q, Math.min(1, dt * 6)); this.pos.y = damp(this.pos.y, world.ground(this.pos.x, this.pos.z) + 0.14, 10, dt);
+      this.rq.slerp(_q, Math.min(1, dt * 6)); this.pos.y = damp(this.pos.y, world.surface(this.pos.x, this.pos.z, this.pos.y - 0.2, null, 0.3) + 0.14, 10, dt);
       if (this.downT > (this.koT || 2.6)) { this.state = 'getup'; this.downT = 0; this.yaw = yawNow; }
     } else if (this.state === 'getup') {
       this.downT += dt; _q.setFromAxisAngle(AY, this.yaw); this.rq.slerp(_q, Math.min(1, dt * 5));
-      this.pos.y = damp(this.pos.y, world.ground(this.pos.x, this.pos.z) + 0.9, 8, dt);
-      if (this.downT > 0.7) { this.state = 'walk'; this.dizzy = this.koT ? 4 : 2.4; this.koT = 0; this.health = this.cop ? 90 : 60; this.vel.set(0, 0, 0); this.onGround = true; this.pos.y = world.ground(this.pos.x, this.pos.z); }
+      const fy = world.surface(this.pos.x, this.pos.z, this.pos.y - 0.2, null, 0.3); this.pos.y = damp(this.pos.y, fy + 0.9, 8, dt);
+      if (this.downT > 0.7) { this.state = 'walk'; this.dizzy = this.koT ? 4 : 2.4; this.koT = 0; this.health = this.cop ? 90 : 60; this.vel.set(0, 0, 0); this.onGround = true; this.pos.y = fy; }
     }
   }
   // ---- animation ----

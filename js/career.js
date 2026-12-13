@@ -70,18 +70,19 @@ export class Dealer {
     return 'ok';
   }
   // your car rolls out to the delivery bay; only one of your cars is out at a time
-  deliver(i) {
+  // (at: put it there instead, on the street somewhere: the phone's deliveries)
+  deliver(i, at = null) {
     const g = this.g, e = g.save.garage[i]; if (!e) return 'No such car.';
     if (e.wrecked) { if (g.cash < REPAIR) return `Fixing your totaled ${CAR_TYPES[e.type].name} costs ${fmtMoney(REPAIR)}. You need ${fmtMoney(REPAIR - g.cash)} more.`; g.addCash(-REPAIR); e.wrecked = false; g.saveGame(); }
     if (this.personal && this.personal !== g.playerCar && g.cars.includes(this.personal)) g.removeCar(this.personal);
     // (if one of your other cars is sitting in the delivery bay, it rolls out on the street out front instead)
     const heli = CAR_TYPES[e.type].heli; // helicopters go to the helipad
-    const bay = heli ? helipadNear(g, this.spot.x, this.spot.z, 'dealer') : claimSpot(g, [this.spot.bay]) || g.population.spawnPoint(5, 35, false, this.spot.bay) || this.spot.bay;
+    const bay = at || (heli ? helipadNear(g, this.spot.x, this.spot.z, 'dealer') : claimSpot(g, [this.spot.bay]) || g.population.spawnPoint(5, 35, false, this.spot.bay) || this.spot.bay);
     if (heli) for (const c of [...g.cars]) if (c !== g.playerCar && !c.personal && Math.hypot(c.pos.x - bay.x, c.pos.z - bay.z) < 7) g.removeCar(c);
     const car = new g.Vehicle(g, e.type, e.color, bay.x, bay.z, bay.yaw, 0);
-    car.role = 'parked'; car.owned = true; car.personal = true; car.keep = true; car.sleeping = false; car.garage = e; g.cars.push(car); this.personal = car;
+    car.role = 'parked'; car.owned = true; car.personal = true; car.keep = true; car.sleeping = false; car.garage = e; g.cars.push(car); this.personal = car; this.lastOut = car;
     if (e.mods) { car.mods = e.mods; g.carMods.apply(car); } // (Lost Angels Customs work stays with the car)
-    g.hud.waypoint = [bay.x, bay.z]; g.hud.routeCache = null; return 'ok';
+    if (!at) { g.hud.waypoint = [bay.x, bay.z]; g.hud.routeCache = null; } return 'ok';
   }
   // your bought car got totaled: fix it right where it lies (and put it back on its wheels)
   repairWreck(car) {

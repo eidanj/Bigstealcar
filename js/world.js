@@ -290,10 +290,17 @@ export class World {
   roofAt(x, z, y) {
     const L = this._rq || (this._rq = []); this.query(x - 0.5, z - 0.5, x + 0.5, z + 0.5, L); let best = -1e9;
     for (const c of L) {
-      if ((c.k !== 0 && c.k !== 2) || c.solid === false) continue; if (c.y1 > y + 0.6 || c.y1 <= best) continue;
-      if (c.k === 0 ? (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) : c.k === 2 ? this.polyDepth(c, x, z).depth > 0 : false) best = c.y1;
+      if (c.solid === false || c.noTop) continue; if (c.y1 > y + 0.6 || c.y1 <= best) continue;
+      if (c.k === 0 ? (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) : c.k === 2 ? this.polyDepth(c, x, z).depth > 0 : (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < c.r * c.r) best = c.y1;
     }
     return best;
+  }
+  // what's underfoot at (x, z) for something at height y: the street, or once it's up off the street, a solid top under it
+  // (a roof, a station platform, the metro viaduct). Only looks for tops when y is more than `above` over the street.
+  surface(x, z, y, out, above = 1.2) {
+    const h = this.ground(x, z, out); if (y < h + above) return h;
+    const r = this.roofAt(x, z, y); if (r <= h) return h;
+    if (out) { out.h = r; out.nx = 0; out.ny = 1; out.nz = 0; } return r;
   }
   // an open patch of flat ground r metres across (no buildings, trees, lamps…), as close to (x, z) as possible: a helipad spot
   findClearing(x, z, r = 7.5) {
@@ -1167,7 +1174,7 @@ export class World {
   }
 
   nearRamp(x, z) {
-    for (const r of this.ramps) { const dx = x - r.x, dz = z - r.z; const lx = dx * r.c - dz * r.s, lz = dx * r.s + dz * r.c; if (Math.abs(lx) < r.w / 2 + 3 && lz > -24 && lz < r.l + 8) return true; }
+    for (const r of this.ramps) { if (r.tag === 'stairs') continue; const dx = x - r.x, dz = z - r.z; const lx = dx * r.c - dz * r.s, lz = dx * r.s + dz * r.c; if (Math.abs(lx) < r.w / 2 + 3 && lz > -24 && lz < r.l + 8) return true; }
     return false;
   }
   addRamp(x, z, yaw, w, l, h, base, tag) {
@@ -1176,7 +1183,7 @@ export class World {
     const n = new THREE.Vector3(0, l, -h).normalize(); const nx = n.x * c + n.z * s, nz = -n.x * s + n.z * c;
     const cxw = x + s * (l / 2), czw = z + c * (l / 2);
     const r = { x, z, yaw, w, l, h, base, c, s, nx, ny: n.y, nz, rad2: (l + w) * (l + w), tag, top: [x + s * l, z + c * l] };
-    this.ramps.push(r);
+    this.ramps.push(r); if (tag === 'stairs') return r; // (the station stairs draw their own steps)
     // geometry: wedge
     const g = new THREE.BufferGeometry(); const hw = w / 2;
     const v = [[-hw, 0, 0], [hw, 0, 0], [hw, h, l], [-hw, h, l], [-hw, 0, l], [hw, 0, l]];

@@ -110,7 +110,7 @@ export class TrafficDriver {
     const dStop = this.path.remainingTo(this.path.stopIdx, x, z);
     if (dStop > -1 && dStop < 45 && !(this.panicT > 0)) {
       const st = W.lightState(this.b[0], this.b[1], this.axis);
-      if (st === 'r' || (st === 'y' && dStop > 10)) target = Math.min(target, Math.sqrt(Math.max(0, dStop - 1.5) * 2 * 4.2));
+      if (st === 'r' || (st === 'y' && dStop > 10)) { target = Math.min(target, Math.sqrt(Math.max(0, dStop - 1.5) * 2 * 4.2)); this.redT = 0.5; }
     }
     // anything in our way?
     let ahead = 1e9, blocker = null; const look = Math.max(30, Math.abs(v) * 2.8);
@@ -209,7 +209,11 @@ export class AutopilotDriver extends TrafficDriver {
   // route to whichever end of the destination's road is nearer, then turn onto that road towards the other end
   plan(a, b) {
     const W = this.game.world, car = this.car; this.cruise = AUTOPILOT_MODES[this.mode].cruise; this.fleeing = this.mode === 'taxi'; this.panicT = this.fleeing ? 1e9 : 0;
-    this.path.set([[car.pos.x, car.pos.z], this.path.pts[1]], [0, 0]); this.path.stopIdx = 1; // from here to the end of this block, not back to its start
+    const [s0, s1] = this.path.pts; const lx = s1[0] - s0[0], lz = s1[1] - s0[1], L = Math.hypot(lx, lz) || 1;
+    const t = ((car.pos.x - s0[0]) * lx + (car.pos.z - s0[1]) * lz) / (L * L), off = Math.abs((car.pos.x - s0[0]) * lz - (car.pos.z - s0[1]) * lx) / L;
+    if (off > 3.5 && t < 1 - 14 / L) { // well off the lane (a parking strip, the sidewalk, across the road): ease onto it, not diagonally down the block
+      const u = clamp(t + 12 / L, 0, 1); this.path.set([[car.pos.x, car.pos.z], [s0[0] + lx * u, s0[1] + lz * u], s1], [0, 0, 0]); this.path.stopIdx = 2;
+    } else { this.path.set([[car.pos.x, car.pos.z], s1], [0, 0]); this.path.stopIdx = 1; } // from here to the end of this block, not back to its start
     const [e0, e1] = this.goalEdge; const same = (p, q) => p[0] === q[0] && p[1] === q[1];
     let q;
     if ((same(a, e0) && same(b, e1)) || (same(a, e1) && same(b, e0))) { // already on that road
@@ -511,5 +515,5 @@ export class Population {
     }
   }
 }
-export { Path, pursue, speedCtl };
+export { Path, pursue, speedCtl, startNodes };
 void THREE; void HALF;

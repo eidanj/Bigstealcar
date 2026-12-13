@@ -236,6 +236,9 @@ export const CAR_TYPES = {
     prof: { noseH: 0.95, hoodH: 1.04, beltH: 1.1, deckH: 0.84, tailH: 1.12, ws: 0.75, rf: 0.3, rr: -0.42, rg: -0.48 },
     lamp: { hs: 'sealedSquare', ts: 'squareOld', gs: 'oldBars', f: { hw: 0.36, hh: 0.2, hy: 0.06, turn: 'under', drl: 'none' }, r: { k: 'vert', tw: 0.14, th: 0.28, ty: 0.06 }, g: { w: 0.26, h: 0.22, y: 0.07 } },
   },
+  tow: { // the tow truck that brings your cars when you call for them on the phone (a Workhorse with a boom on the back)
+    name: 'Hook & Haul', cls: 'Tow', base: 'pickup', fixedColor: 0xf2a900, age: 'mid',
+  },
   boxtruck: {
     name: 'Packrat', cls: 'Truck', mass: 7500, L: 7.4, W: 2.4, H: 3.4, clear: 0.32, wheelR: 0.5, wheelW: 0.32, wb: 4.3, track: 2.0, doors: 2,
     power: 250e3, fmax: 22000, vmax: 34, drive: 'rwd', grip: 0.92, steer: 0.5, sus: 0.75, age: 'old', price: 11000, cabZ: 1.72, box: { z0: 1.58, y0: 1.18 },

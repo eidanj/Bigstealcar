@@ -79,7 +79,7 @@ export class HUD {
       x.fillRect(X(bd.x0), X(bd.z0), (bd.x1 - bd.x0) * k, (bd.z1 - bd.z0) * k);
       x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(X(bd.x0) + 1.5, X(bd.z1), (bd.x1 - bd.x0) * k, 1.5);
     }
-    x.fillStyle = '#f2c14e'; for (const r of W.ramps) { x.save(); x.translate(X(r.x + Math.sin(r.yaw) * r.l / 2), X(r.z + Math.cos(r.yaw) * r.l / 2)); x.rotate(-r.yaw); x.fillRect(-r.w * k / 2, -r.l * k / 2, r.w * k, r.l * k); x.restore(); }
+    x.fillStyle = '#f2c14e'; for (const r of W.ramps) { if (r.tag === 'stairs') continue; x.save(); x.translate(X(r.x + Math.sin(r.yaw) * r.l / 2), X(r.z + Math.cos(r.yaw) * r.l / 2)); x.rotate(-r.yaw); x.fillRect(-r.w * k / 2, -r.l * k / 2, r.w * k, r.l * k); x.restore(); }
     // road centre lines
     x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 1;
     for (let l = 0; l <= NB; l++) for (let kk = 0; kk < NB; kk++) {
@@ -125,7 +125,7 @@ export class HUD {
     this.cross.classList.toggle('hidden', !((foot && !W.scoped) || armed) || g.cinematic); this.cross.classList.toggle('melee', !gun && !armed);
     // altitude / boost / grip line above the speedo
     let vs = '';
-    if (g.autopilot && car) { const ap = g.autopilot, d = ap.remaining, mph = g.settings.units === 'mph'; vs = `<span style="color:#7fd1ff">AUTOPILOT · ${AUTOPILOT_NAMES[ap.mode]}</span> · ${mph ? (d / 1609).toFixed(1) + ' mi' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`; }
+    if (g.autopilot && car) { const ap = g.autopilot, d = ap.remaining, mph = g.settings.units === 'mph'; vs = `<span style="color:#7fd1ff">${ap.taxi ? `CAB · FARE ${fmtMoney(g.phone.fareNow())}` : `AUTOPILOT · ${AUTOPILOT_NAMES[ap.mode]}`}</span> · ${mph ? (d / 1609).toFixed(1) + ' mi' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'}`; }
     else if (heli || flying) vs = `ALT ${Math.max(0, Math.round(car.pos.y - car.comH - g.world.ground(car.pos.x, car.pos.z)))} m${heli && car.rotorRate < 0.95 && car.driver ? ` · ROTOR ${Math.round(car.rotorRate * 100)}%` : ''}`;
     else if (road) vs = `${car.fan ? '<span style="color:#7fe08a">GRIP ON</span> · ' : ''}BOOST<i><b style="width:${Math.round((car.boostFuel ?? 1) * 100)}%"></b></i>`;
     if (vs !== this._vs) { this._vs = vs; const e = $('#vstat'); e.innerHTML = vs; e.classList.toggle('hidden', !vs); }
@@ -137,13 +137,13 @@ export class HUD {
     this.clockEl.textContent = g.env.clock();
     // area name on district change
     const area = g.world.district(g.focus.x, g.focus.z); if (area !== this.area) { this.area = area; this.areaEl.textContent = area; this.areaT = 4; }
-    const mode = g.metro && g.metro.job ? 'train' : car ? (car.isHeli ? 'heli' : car.type.fly ? 'fly' : car.type.tricks ? 'road' : 'car') : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
-      h.innerHTML = mode === 'train' ? fmt('<b>METRO</b> [W] power · [S] brake (hold at a stop to back up) · [Space] emergency brake · [F] doors at a platform / clock off elsewhere · [V] camera')
+    const mode = g.metro && g.metro.job ? 'train' : g.metro && g.metro.ride ? 'ride' : car && g.autopilot && g.autopilot.taxi && g.autopilot.car === car ? 'cab' : car ? (car.isHeli ? 'heli' : car.type.fly ? 'fly' : car.type.tricks ? 'road' : 'car') : 'foot'; if (mode !== this.mode) { this.mode = mode; this.modeT = 7; const h = document.getElementById('modeHint');
+      h.innerHTML = mode === 'cab' ? fmt('<b>CAB</b> [Space] skip the ride · [F] get out here · [P] phone: change where you\'re going · [V] camera') : mode === 'ride' ? fmt('<b>METRO</b> riding · [F] get off when the train stops at a station · [V] camera · mouse looks round') : mode === 'train' ? fmt('<b>METRO</b> [W] power · [S] brake (hold at a stop to back up) · [Space] emergency brake · [F] doors at a platform / clock off elsewhere · [V] camera')
         : mode === 'heli' ? fmt('<b>HELICOPTER</b> [Space] climb · [Shift] sink · [W][S] fly forward / back · [A][D] turn · mouse aim · [LMB] minigun · [F] exit · [V] camera · [M] map')
         : mode === 'fly' ? fmt('<b>PHANTOM X</b> no speed limiter · double-tap [Space] to fly / land · flying: [Space] climb · [Shift] sink · [W][S] thrust · [A][D] turn · [F] exit')
         : mode === 'road' ? fmt('<b>ROADSTER</b> [K] jump · [U] [O] kickflip · [Y] suction fan · hold [G] rocket boost · [Space] drift · [F] exit · [H] horn')
-        : car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map')
-        : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map'); h.classList.remove('faded'); }
+        : car ? fmt('<b>DRIVING</b> [W][S] gas / brake · [A][D] steer · [Space] drift · [F] exit · [H] horn · [,][.] signals · [/] hazards · [Q] radio · [V] camera · [M] map · [P] phone')
+        : fmt('<b>ON FOOT</b> [W][A][S][D] move · [Shift] sprint · [Space] jump · [F] steal a car · [LMB] punch / shoot / throw · [RMB] aim · [1]-[0] [-] [=] weapons · [B] detonate C-4 · [M] map · [P] phone'); h.classList.remove('faded'); }
     if (this.modeT > 0) { this.modeT -= dt; if (this.modeT <= 0) document.getElementById('modeHint').classList.add('faded'); }
     const duty = g.police.dutyText() || (g.medic ? g.medic.dutyText() : ''); if (duty !== this._duty) { this._duty = duty; const d = $('#duty'); d.textContent = duty; d.classList.toggle('hidden', !duty); }
     this.mapT = (this.mapT || 0) - dt; if (this.mapT <= 0) { this.mapT = 1 / 30 - 0.004; this.drawMinimap(); if (car) this.drawSpeedo(car); } // (30 redraws a second is plenty for the map and dial)

@@ -468,3 +468,58 @@ body.armed:not(.heli) #touch .hfire { left: auto; right: calc(var(--sr) + var(--
 body.cw-minigun:not(.heli):not(.train) #touch .wgun, body.cw-laser:not(.heli):not(.train) #touch .wlaser, body.cw-missiles:not(.heli):not(.train) #touch .wmsl { display: flex; }
 body.cw:not(.heli) #touch .hfire { display: none !important; }
 body.cwsel-minigun #touch .wgun, body.cwsel-laser #touch .wlaser, body.cwsel-missiles #touch .wmsl { box-shadow: 0 0 0 3px #fff inset; }
+
+/* riding the metro as a passenger: just GET OFF (plus the top buttons) */
+body.riding #touch > *:not(.exit):not(.topbtns) { display: none !important; }
+body.riding #touch .exit { font-size: 0 !important; } body.riding #touch .exit::after { content: 'GET OFF'; font-size: calc(var(--u) * 0.16); }
+body.riding #speedo, body.riding #vstat { display: none !important; }
+
+/* ---------- the phone ---------- */
+#phone { position: fixed; inset: 0; z-index: 72; display: flex; align-items: center; justify-content: flex-end; padding-right: 7vw; background: linear-gradient(270deg, rgba(0,0,0,0.6), rgba(0,0,0,0) 55%); pointer-events: auto; }
+#phone.pop .phFrame { animation: phUp 0.28s cubic-bezier(.2,.9,.3,1.15); }
+@keyframes phUp { from { transform: translateY(40vh) rotate(4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.phFrame { width: min(330px, 86vw); height: min(640px, 90vh); border-radius: 38px; background: #0b0c10; border: 10px solid #16171c; box-shadow: 0 0 0 2px #3a3c44, 0 30px 70px rgba(0,0,0,0.7); display: flex; flex-direction: column; overflow: hidden; position: relative;
+  background-image: radial-gradient(120% 80% at 20% 0%, rgba(193,18,31,0.55), rgba(0,0,0,0) 60%), radial-gradient(120% 80% at 100% 100%, rgba(255,214,10,0.25), rgba(0,0,0,0) 55%), linear-gradient(180deg, #14161d, #0b0c10); }
+.phStatus { display: flex; justify-content: space-between; align-items: center; padding: 10px 22px 4px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
+.phStatus #phCash { color: var(--green); }
+.phCam { width: 70px; height: 18px; border-radius: 10px; background: #000; display: block; }
+.phTitle { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; padding: 6px 10px 8px; }
+.phTitle b { text-align: center; font-family: var(--big); font-size: 22px; letter-spacing: 0.08em; color: #fff; -webkit-text-stroke: 1px #000; paint-order: stroke; }
+.phTitle button { background: none; border: none; color: #fff; font-size: 24px; line-height: 1; padding: 4px; opacity: 0.85; }
+#phone[data-app="home"] .phBack { visibility: hidden; }
+#phBody { flex: 1; overflow-y: auto; padding: 4px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
+.phGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 6px; padding: 18px 4px 8px; }
+.phApp { background: none; border: none; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; letter-spacing: 0.04em; }
+.phApp i { width: 62px; height: 62px; border-radius: 16px; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.45), inset 0 -3px 0 rgba(0,0,0,0.2); transition: transform 0.12s; }
+.phApp:hover i, .phApp:active i { transform: scale(1.07); }
+.phApp svg { width: 40px; height: 40px; }
+.phHint { margin-top: auto; padding: 10px 6px; font-size: 13px; line-height: 1.4; opacity: 0.85; text-align: center; }
+.phList { display: flex; flex-direction: column; gap: 6px; }
+.phRow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 9px 10px; background: rgba(255,255,255,0.07); border-radius: 12px; }
+.phRow.car { grid-template-columns: 64px 1fr auto; } .phRow.car img { width: 64px; height: 36px; object-fit: cover; border-radius: 6px; background: #15171c; }
+.phRow.on { background: rgba(47,111,214,0.28); }
+.phTxt b { display: block; font-size: 15px; letter-spacing: 0.03em; } .phTxt small { display: block; font-size: 12px; opacity: 0.72; margin-top: 2px; line-height: 1.3; }
+.phTxt .chip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 4px; vertical-align: 0; border: 1px solid rgba(255,255,255,0.5); }
+.phBtn { background: #c1121f; color: #fff; border: none; border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 12px; letter-spacing: 0.06em; min-width: 74px; }
+.phBtn small { display: block; font-size: 11px; font-weight: 500; opacity: 0.9; }
+.phBtn.off { background: rgba(255,255,255,0.14); opacity: 0.7; cursor: default; }
+.phBtn.wide { width: 100%; padding: 12px; font-size: 14px; } .phBtn.alt { background: rgba(255,255,255,0.16); }
+#phone[data-app="cab"] .phBtn:not(.alt):not(.off) { background: #f2b705; color: #111; }
+#phone[data-app="work"] .phRow.on .phBtn { background: #2f6fd6; }
+.phBtns { display: flex; flex-direction: column; gap: 6px; }
+#phMap { width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; background: #1a1c22; cursor: crosshair; flex: none; }
+.phInfo { font-size: 13px; line-height: 1.35; opacity: 0.9; padding: 0 2px; }
+.phNote { font-size: 12px; opacity: 0.6; line-height: 1.35; padding: 2px; }
+.phEmpty { padding: 30px 10px; text-align: center; opacity: 0.8; line-height: 1.4; }
+#phMsg { min-height: 18px; font-size: 13px; color: var(--gold); line-height: 1.35; padding: 0 2px; }
+.phDock { padding: 6px 0 10px; display: flex; justify-content: center; }
+.phHomeBtn { width: 120px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.7); border: none; padding: 0; }
+.phKeys { position: absolute; bottom: 3vh; right: 7vw; font-size: 13px; opacity: 0.75; }
+body.touch .phKeys { display: none; }
+body.touch #phone { justify-content: center; padding-right: 0; background: rgba(0,0,0,0.5); }
+#touch .phoneBtn svg { width: 60%; height: 60%; }
+/* a cab passenger: just GET OUT and SKIP */
+body.passenger #touch > *:not(.exit):not(.drift):not(.topbtns) { display: none !important; }
+body.passenger #touch .exit, body.passenger #touch .drift { font-size: 0 !important; }
+body.passenger #touch .exit::after { content: 'GET OUT'; font-size: calc(var(--u) * 0.16); } body.passenger #touch .drift::after { content: 'SKIP'; font-size: calc(var(--u) * 0.16); }
+body.passenger #apBtn, body.passenger #carArms { display: none !important; }

@@ -79,12 +79,12 @@ export class Vehicle {
     const hb = c.handbrake && !dead;
     if (!this.driver) brakeIn = Math.max(brakeIn, 0.25); // parked: hold still
     // ---- pass 1: suspension raycasts
-    let n = 0;
+    let n = 0; const hi = this._hi = this.aloft(world); // (up on a roof, a platform or the viaduct: the wheels find that instead of the street)
     for (const w of this.wheels) {
       const mount = _d.copy(w.local).applyQuaternion(this.quat).add(this.pos);
       w.prevComp = w.comp; w.contact = false;
       if (up.y < 0.2) { w.comp = 0; continue; }
-      world.ground(mount.x, mount.z, GI); w.n.set(GI.nx, GI.ny, GI.nz);
+      if (hi) world.surface(mount.x, mount.z, mount.y, GI); else world.ground(mount.x, mount.z, GI); w.n.set(GI.nx, GI.ny, GI.nz);
       const dist = (mount.y - GI.h) * GI.ny / Math.max(0.2, up.dot(w.n));
       const maxLen = this.restLen + t.wheelR;
       if (dist > maxLen || dist < -0.6) { w.comp = 0; continue; }
@@ -222,14 +222,16 @@ export class Vehicle {
     this.quat.x += _q1.x; this.quat.y += _q1.y; this.quat.z += _q1.z; this.quat.w += _q1.w; this.quat.normalize();
   }
 
+  // well up off the street (so worth checking for roofs underneath)? Cheap enough to ask every step
+  aloft(world) { return !this.isHeli && this.pos.y - this.comH - world.ground(this.pos.x, this.pos.z) > 0.9; }
   // ---------- body vs ground (rollovers, hard landings, scraping) ----------
   groundContacts(h, world) {
     if (this.sleeping) return;
-    let maxPen = 0; const ex = this.ex, ez = this.ez, ey = this.ey, cy = this.cy;
+    let maxPen = 0; const ex = this.ex, ez = this.ez, ey = this.ey, cy = this.cy; const hi = !this.isHeli && (this._hi ?? this.aloft(world));
     for (let k = 0; k < 8; k++) {
       const top = k & 4; const sx = k & 1 ? 1 : -1, sz = k & 2 ? 1 : -1;
       _d.set(sx * ex * (top ? 0.78 : 0.97), cy + (top ? ey : -ey * 0.75), sz * ez * (top ? 0.6 : 0.95)).applyQuaternion(this.quat).add(this.pos);
-      world.ground(_d.x, _d.z, GI); const pen = GI.h - _d.y; if (pen <= 0) continue;
+      if (hi) world.surface(_d.x, _d.z, _d.y, GI); else world.ground(_d.x, _d.z, GI); const pen = GI.h - _d.y; if (pen <= 0) continue;
       _n.set(GI.nx, GI.ny, GI.nz); const r = _r.subVectors(_d, this.pos); const vP = this.pointVel(r, _vp); const vn = vP.dot(_n);
       maxPen = Math.max(maxPen, pen * GI.ny);
       if (vn < 0) {
@@ -249,9 +251,10 @@ export class Vehicle {
     const fx = this.fwd.x, fz = this.fwd.z, fl = Math.hypot(fx, fz) || 1; const Fx = fx / fl, Fz = fz / fl, Lx = Fz, Lz = -Fx;
     const ex = this.ex, ez = this.ez; const rad = this.radius + 0.6;
     const yLo = this.pos.y - this.comH + this.type.clear * 0.6 + (this.isHeli ? 0.3 : 0), yHi = this.pos.y - this.comH + this.type.H; // (a helicopter sitting on a roof isn't "inside" the building)
-    world.query(c.x - rad, c.z - rad, c.x + rad, c.z + rad, list);
+    world.query(c.x - rad, c.z - rad, c.x + rad, c.z + rad, list); const hi = this._hi ?? this.aloft(world);
     for (const col of list) {
       if (col.y1 < yLo || col.y0 > yHi) continue;
+      if (hi && col.y1 < this.pos.y - this.comH + Math.min(this.comH, 0.7)) continue; // up on a roof: its top is what we're sitting on, not a wall (a parapet still is)
       let nx = 0, nz = 0, depth = 0, px = 0, pz = 0;
       if (col.k === 0) {
         const bx = (col.x0 + col.x1) / 2, bz = (col.z0 + col.z1) / 2, hx = (col.x1 - col.x0) / 2, hz = (col.z1 - col.z0) / 2;

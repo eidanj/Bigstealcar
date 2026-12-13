@@ -19,9 +19,9 @@ export class CameraRig {
       const C = [190, -210]; const a = Math.PI + Math.sin(this.t * 0.045) * 0.55; const r = 470 + Math.sin(this.t * 0.03) * 50;
       desired.set(C[0] + Math.cos(a) * r, 95 + Math.sin(this.t * 0.06) * 30, C[1] + Math.sin(a) * r * 0.9); look.set(C[0] + Math.sin(this.t * 0.02) * 40, 120, C[1] + Math.cos(this.t * 0.025) * 30);
       fov = 50;
-    } else if (this.mode === 'train' && g.metro && g.metro.job) {
+    } else if (this.mode === 'train' && g.metro && (g.metro.job || g.metro.ride)) {
       // chase camera behind the lead car of your train (the mouse can look round it)
-      const lead = g.metro.job.train.cars[0]; const heading = lead.rotation.y; const sp = Math.abs(g.metro.job.train.v);
+      const tr = g.metro.job ? g.metro.job.train : g.metro.ride.train; const lead = tr.cars[0]; const heading = lead.rotation.y; const sp = Math.abs(tr.v);
       if (mx || my) { this.orbitT = 2; this.yaw -= mx * sens; this.pitch = clamp(this.pitch + my * sens, -0.2, 1.0); }
       if (this.orbitT > 0) this.orbitT -= dt; else { this.yaw = dampAngle(this.yaw, heading, 2.2, dt); this.pitch = damp(this.pitch, 0.14, 2, dt); }
       const dist = (this.view % 3 === 1 ? 44 : 30) + sp * 0.15; look.set(lead.position.x + Math.sin(heading) * 4, lead.position.y + 2.6, lead.position.z + Math.cos(heading) * 4);

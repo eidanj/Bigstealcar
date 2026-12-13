@@ -32,6 +32,7 @@ import { CarMods } from './carmods.js';
 import { Metro } from './train.js';
 import { Medic } from './medic.js';
 import { Heli } from './heli.js';
+import { Phone } from './phone.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
 function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
 import { Showcase, Dealer, PoliceJob } from './career.js';
@@ -91,7 +92,7 @@ class Game {
     $('#apBtn').addEventListener('click', () => { if (this.state === 'play' && this.playerCar) this.autopilotMenu(this.playerCar); }); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
-    this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this);
+    this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this); this.phone = new Phone(this);
     { const dl = this.world.specials.dealer; if (dl) { const c = new Character(this, { skin: 0xf1c27d, hair: 0x3b2a1a, shirt: 0xf2f2f2, sleeve: 0x22252b, pants: 0x22252b, shoes: 0x111111 }, dl.clerk[0], dl.clerk[1], Math.PI); c.store = dl; this.npcs.push(c); } }
     { const hs = this.world.specials.hospital; if (hs && hs.desk) { const c = new Character(this, { skin: 0xc68642, hair: 0x1b1b1b, shirt: 0xf2f4f7, sleeve: 0xf2f4f7, pants: 0x1d3557, shoes: 0x111111 }, hs.desk[0] + 2.2, hs.desk[1] + 0.4, Math.PI); c.store = hs; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
@@ -128,7 +129,7 @@ class Game {
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(() => this.resize(), 60));
     document.addEventListener('pointerlockerror', () => { if (this.state === 'play' && !this.touch) this.hud.help('Click the game to take back the mouse.', 2.5); }); // (Chrome refuses a re-lock right after you pressed Esc)
     addEventListener('keyup', (e) => { if (this.lockOnKeyup && (e.code === 'Escape' || e.code === 'KeyP')) { this.lockOnKeyup = false; if (this.state === 'play') this.input.lock(); } });
-    addEventListener('keydown', (e) => { if (this.state === 'shop' && (e.code === 'Escape' || ((e.code === 'KeyF' || e.code === 'KeyE') && this.shopKind !== 'auto') || (e.code === 'KeyT' && this.shopKind === 'arms')) && !e.repeat) { e.preventDefault(); this.closeShop(); return; } if (this.state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); this.resume(true); } else if (this.state === 'paused' && e.code === 'KeyM' && this.ui.curTab !== 'map') this.ui.tab('map'); });
+    addEventListener('keydown', (e) => { if (this.state === 'shop' && (e.code === 'Escape' || ((e.code === 'KeyF' || e.code === 'KeyE') && this.shopKind !== 'auto' && this.shopKind !== 'phone') || (e.code === 'KeyT' && this.shopKind === 'arms') || (e.code === 'KeyP' && this.shopKind === 'phone')) && !e.repeat) { e.preventDefault(); this.closeShop(); return; } if (this.state === 'paused' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); this.resume(true); } else if (this.state === 'paused' && e.code === 'KeyM' && this.ui.curTab !== 'map') this.ui.tab('map'); });
   }
 
   // ---------- touch + full screen ----------
@@ -426,7 +427,7 @@ class Game {
     for (const o of [this.env.sky, this.env.sea, this.env.clouds, this.env.stars, this.env.moon]) if (o) o.visible = !on;
   }
   respawn(where, fee) {
-    this.leaveRoom(true); if (this.metro.job) this.metro.endShift(); if (this.medic.patient) { this.medic.patient = null; this.hud.waypoint = null; }
+    this.leaveRoom(true); if (this.metro.job) this.metro.endShift(); this.metro.dropRide(); if (this.medic.patient) { this.medic.patient = null; this.hud.waypoint = null; }
     if (this.playerCar) { const c = this.playerCar; this.exitCar(true); this.removeCar(c); }
     this.addCash(-fee); this.wanted.clear(true); this.peds.clear(); for (const c of [...this.cars]) if (c.role === 'police') this.removeCar(c);
     const s = this.world.specials[where]; const ch = this.player.char; ch.state = 'walk'; ch.visible = true; ch.scale = 1; ch.pos.set(s.x, this.world.ground(s.x, s.z), s.z); ch.yaw = s.yaw; ch.vel.set(0, 0, 0); ch.dizzy = 0;
@@ -466,7 +467,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
@@ -521,7 +522,7 @@ class Game {
     // humans
     for (const ch of this.peds.list) this.humans.draw(ch); for (const ch of this.peds.cops) this.humans.draw(ch);
     for (const car of this.cars) if (car.driverChar) { car.driverChar.animate(dt); this.humans.draw(car.driverChar); }
-    if (this.player && !this.metro.job) { if (this.playerCar) this.player.char.animate(dt); this.humans.draw(this.player.char); } // (on a train shift you're in the cab)
+    if (this.player && !this.metro.job && !this.metro.ride) { if (this.playerCar) this.player.char.animate(dt); this.humans.draw(this.player.char); } // (on a train shift you're in the cab)
     let nearStore = null, nsd = 50;
     for (const c of this.npcs) {
       const pc = this.player.char; const d = Math.hypot(pc.pos.x - c.pos.x, pc.pos.z - c.pos.z); c.speed = 0;
@@ -588,7 +589,8 @@ class Game {
   }
   controls(dt) {
     const inp = this.input; const p = this.player;
-    if (inp.hit('Escape', 'KeyP')) { this.pause('map'); return; }
+    if (inp.hit('Escape')) { this.pause('map'); return; }
+    if (inp.hit('KeyP')) { this.phone.open(); return; }
     if (inp.hit('KeyM')) { this.pause('map'); return; }
     if (inp.hit('KeyV')) this.rig.view++;
     // testing: hold I and C together for $200,000
@@ -597,6 +599,14 @@ class Game {
     if (this.playerCar) {
       const car = this.playerCar;
       // Shift+A: the roadster's autopilot menu (or switch it off)
+      const cab = this.autopilot && this.autopilot.taxi && this.autopilot.car === car;
+      if (cab) {
+        if (car.dead) { this.stopAutopilot(); }
+        else { this.autopilot.update(dt); if (this.autopilot.arrived) { this.phone.endRide(true); return; } if (inp.hit('Space') && this.lockControls <= 0) { this.phone.skipRide(); return; } }
+        if (inp.hit('KeyF', 'KeyE') && this.lockControls <= 0) { this.exitCar(); return; }
+        if (inp.hit('KeyQ')) this.hud.radio(this.audio.nextStation());
+        return;
+      }
       if (((inp.hit('KeyA') && inp.down('ShiftLeft', 'ShiftRight')) || inp.hit('TapAuto')) && !car.flying && !car.isHeli) { this.autopilotMenu(car); return; }
       if (this.autopilot && (this.autopilot.car !== car || car.dead)) this.stopAutopilot();
       if (this.autopilot) {
@@ -616,7 +626,7 @@ class Game {
       if (car.dead && car.personal) this.hud.help(`Totaled. ${this.touch ? 'Tap ~y~REPAIR~w~' : 'Press [R]'} to repair it for ~g~$200~w~.`, 0.3);
       else if (car.upsideT > 1.5) this.hud.help(this.touch ? 'Tap [FLIP] to put your car back on its wheels.' : 'Press [R] to flip your car back over.', 0.3);
       if (inp.down('KeyH')) for (const h of this.peds.list) if (h.state === 'walk' && Math.hypot(h.pos.x - car.pos.x, h.pos.z - car.pos.z) < 14 && Math.random() < 0.02) { if (Math.random() < 0.5) h.wave = 1.2; else h.panic = 1.2; }
-    } else if (this.metro.job) { /* driving a train: Metro.drive reads the controls */ }
+    } else if (this.metro.job || this.metro.ride) { /* on a train: Metro.drive / Metro.rideUpdate read the controls */ }
     else p.updateFoot(dt, inp);
     // tutorial hints
     this.tutT -= dt;
