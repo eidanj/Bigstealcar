@@ -113,19 +113,22 @@ export class TrafficDriver {
       if (st === 'r' || (st === 'y' && dStop > 10)) target = Math.min(target, Math.sqrt(Math.max(0, dStop - 1.5) * 2 * 4.2));
     }
     // anything in our way?
-    let ahead = 1e9, blocker = null;
+    let ahead = 1e9, blocker = null; const look = Math.max(30, Math.abs(v) * 2.8);
     for (const o of g.cars) {
-      if (o === car) continue; const dx = o.pos.x - x, dz = o.pos.z - z; const d2 = dx * dx + dz * dz; if (d2 > 900) continue;
+      if (o === car) continue; const dx = o.pos.x - x, dz = o.pos.z - z; const d2 = dx * dx + dz * dz; if (d2 > look * look) continue;
       const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
       const lat = this.blockedT > 6 ? 1.1 : 2.1 + Math.max(0, f) * 0.03;
       if (f > 0 && Math.abs(l) < lat) { const gap = f - car.ez - o.ez; if (gap < ahead) { ahead = gap; blocker = o; } }
     }
     for (const h of g.walkers()) {
       const dx = h.pos.x - x, dz = h.pos.z - z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
-      if (f > 0 && f < 16 && Math.abs(l) < 1.7) { const gap = f - car.ez - 1; if (gap < ahead) { ahead = gap; blocker = h; } }
+      if (f > 0 && f < Math.max(16, Math.abs(v) * 1.8) && Math.abs(l) < 1.7) { const gap = f - car.ez - 1; if (gap < ahead) { ahead = gap; blocker = h; } }
     }
-    if (ahead < 40) {
-      target = Math.min(target, Math.max(0, (ahead - 2.5) * 0.85));
+    if (this.wallAhead != null && this.wallAhead < ahead) { ahead = this.wallAhead; blocker = null; } // (autopilot: a pillar / wall on our line)
+    if (this.carAhead && this.carAhead.gap < ahead) { ahead = this.carAhead.gap; blocker = this.carAhead.o; } // (autopilot: a car on our planned line)
+    if (ahead < Math.max(40, look)) {
+      const bv = blocker && blocker.vel ? Math.max(0, blocker.vel.x * car.fwd.x + blocker.vel.z * car.fwd.z) : 0;
+      target = Math.min(target, Math.max(0, (ahead - 2.5) * 0.85), bv + Math.sqrt(2 * 5.5 * Math.max(0, ahead - 3.5))); // (and never faster than we can stop in)
       if (target < 1 && Math.abs(v) < 1) this.blockedT += dt; else this.blockedT = Math.max(0, this.blockedT - dt);
       if (blocker && (blocker === g.player.char || blocker === g.playerCar) && ahead < 6 && this.honkT <= 0) { this.honkT = 2.5 + Math.random() * 2; g.audio.honk(car.pos, 0.7); }
     } else this.blockedT = 0;
@@ -167,7 +170,9 @@ function startNodes(W, car) {
     const key = [n, nb].map((q) => q.join(',')).sort().join('|'); if (seen.has(key)) continue; seen.add(key);
     const [x0, z0] = W.nodePos(...n), [x1, z1] = W.nodePos(...nb); const vx = x1 - x0, vz = z1 - z0, L2 = vx * vx + vz * vz || 1;
     const t = ((x - x0) * vx + (z - z0) * vz) / L2; if (t < -0.15 || t > 1.15) continue;
-    const lat = Math.abs((x - x0) * vz - (z - z0) * vx) / Math.sqrt(L2); if (lat < bs) { bs = lat; best = vx * car.fwd.x + vz * car.fwd.z >= 0 ? [n, nb] : [nb, n]; }
+    const lat = Math.abs((x - x0) * vz - (z - z0) * vx) / Math.sqrt(L2), align = Math.abs(vx * car.fwd.x + vz * car.fwd.z) / Math.sqrt(L2);
+    const score = lat + (1 - align) * 25; // (near a junction the cross street can be closer: prefer the road we're pointing along)
+    if (score < bs) { bs = score; best = vx * car.fwd.x + vz * car.fwd.z >= 0 ? [n, nb] : [nb, n]; }
   }
   if (best) return best;
   let b = null, bd = -2; for (const nb of W.neighbors(...n0)) { const [x0, z0] = W.nodePos(...n0), [x1, z1] = W.nodePos(...nb); const d = ((x1 - x0) * car.fwd.x + (z1 - z0) * car.fwd.z) / Math.hypot(x1 - x0, z1 - z0); if (d > bd) { bd = d; b = nb; } }
@@ -196,7 +201,7 @@ function edgeAt(W, x, z) {
 export class AutopilotDriver extends TrafficDriver {
   constructor(game, car, dest, mode) {
     _W = game.world; const [a, b] = startNodes(game.world, car);
-    super(game, car, a, b, 0);
+    super(game, car, a, b, 1); // (the outer lane: well clear of the metro pillars down the middle)
     this.dest = dest; this.mode = mode; this.arrived = false; this.weave = 0; this.weaveT = 0;
     this.goal = game.world.roadSnap(dest[0], dest[1]); this.goalEdge = edgeAt(game.world, this.goal[0], this.goal[1]);
     this.plan(a, b);
@@ -214,12 +219,71 @@ export class AutopilotDriver extends TrafficDriver {
       const r0 = routeNoBack(W, b, e0, a), r1 = routeNoBack(W, b, e1, a);
       q = r0.length <= r1.length ? [...r0.slice(1), e1] : [...r1.slice(1), e0];
     }
-    this.queue = q; this.final = false;
+    this.queue = q; this.final = false; this.prune();
+  }
+  // starting inside a junction / past the stop line: drop path points that are already behind us (else it tries to U-turn back to them)
+  prune() {
+    const P = this.path, car = this.car;
+    for (let guard = 0; guard < 14; guard++) {
+      if (P.pts.length - P.seg < 4 && (this.queue.length || !this.final)) this.extend();
+      if (P.pts.length < 3) break; const [ex, ez] = P.pts[1]; if ((ex - car.pos.x) * car.fwd.x + (ez - car.pos.z) * car.fwd.z > 1.5) break;
+      P.pts.splice(1, 1); P.flags.splice(1, 1); if (P.stopIdx > 1) P.stopIdx--;
+    }
   }
   reroute() { const [a, b] = startNodes(this.game.world, this.car); this.begin(a, b, this.li); this.plan(a, b); }
   extend() {
     if (this.queue.length) return super.extend(this.queue.shift());
     if (!this.final) { this.final = true; this.path.push([this.goal], 0); this.path.stopIdx = this.path.pts.length - 1; }
+  }
+  // distance to the first solid thing (pillar, wall, pole) straight ahead on our line, offset sideways by lo
+  probe(lo, pad = 0.15, wk = 0.8, Lmin = 0) { // walks along the planned path (so a corner building isn't "ahead" when we're turning)
+    const car = this.car, W = this.game.world, P = this.path; const v = Math.max(0, car.vFwd); const L = Math.max(Lmin, Math.min(70, 8 + v * 2.2)); const w = car.ex * wk;
+    let px = car.pos.x, pz = car.pos.z, d = 0;
+    for (let i = P.seg + 1; i < P.pts.length && d < L; i++) {
+      const [qx, qz] = P.pts[i]; const sx = qx - px, sz = qz - pz, sl = Math.hypot(sx, sz); if (sl < 0.05) continue; const ux = sx / sl, uz = sz / sl, nx = uz, nz = -ux;
+      for (let t = d === 0 ? car.ez + 0.4 : 0.6; t < sl && d + t < L; t += 1.2) for (const s2 of [-w, 0, w]) { const x = px + ux * t + nx * (lo + s2), z = pz + uz * t + nz * (lo + s2); if (W.blocked(x, z, pad)) return Math.max(0, d + t - car.ez); }
+      d += sl; px = qx; pz = qz; this._ux = ux; this._uz = uz;
+    }
+    if (d < L && this._ux != null) { const ux = this._ux, uz = this._uz, nx = uz, nz = -ux; // past the end of the planned path: carry straight on
+      for (let t = 0.6; d + t < L; t += 1.2) for (const s2 of [-w, 0, w]) { const x = px + ux * t + nx * (lo + s2), z = pz + uz * t + nz * (lo + s2); if (W.blocked(x, z, pad)) return Math.max(0, d + t - car.ez); } }
+    return null;
+  }
+  // the nearest car whose body is on our planned line (lane + any passing offset) ahead: measured against the path, not
+  // straight off the bonnet, so a car drifting into the lane is seen in good time even when we're mid-curve or settling
+  onLine() {
+    const car = this.car, P = this.path, g = this.game; const v = Math.max(0, car.vFwd); const range = Math.max(30, v * 3);
+    const pts = [[car.pos.x, car.pos.z]]; let acc = 0;
+    for (let i = P.seg + 1; i < P.pts.length && acc < range; i++) { const q = P.pts[i], l = pts[pts.length - 1]; const d = Math.hypot(q[0] - l[0], q[1] - l[1]); if (d < 0.05) continue; acc += d; pts.push(q); }
+    if (acc < range && pts.length >= 2) { const a = pts[pts.length - 2], b = pts[pts.length - 1]; const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; pts.push([b[0] + (b[0] - a[0]) / d * (range - acc), b[1] + (b[1] - a[1]) / d * (range - acc)]); }
+    let best = null;
+    for (const o of g.cars) {
+      if (o === car) continue; const ox = o.pos.x, oz = o.pos.z; if (Math.hypot(ox - car.pos.x, oz - car.pos.z) > range + 12) continue;
+      let along = 0;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; const vx = bx - ax, vz = bz - az, L = Math.hypot(vx, vz) || 1;
+        const t = ((ox - ax) * vx + (oz - az) * vz) / (L * L);
+        if (t >= 0 && t <= 1) { const side = ((ox - ax) * vz - (oz - az) * vx) / L; // + = left of the line
+          if (Math.abs(side - (this.weave || 0)) < car.ex + o.ex * 0.7 + 0.45) { const gap = along + t * L - car.ez - o.ez; if (gap > -1 && (!best || gap < best.gap)) best = { gap: Math.max(0, gap), o }; }
+          break; }
+        along += L;
+      }
+    }
+    return best;
+  }
+  probeStraight() {
+    const car = this.car, W = this.game.world; const L = Math.min(14, 4 + Math.max(0, car.vFwd) * 0.9), w = car.ex * 0.8;
+    for (let d = car.ez + 0.4; d < car.ez + L; d += 1) for (const s2 of [-w, 0, w]) if (W.blocked(car.pos.x + car.fwd.x * d + car.left.x * s2, car.pos.z + car.fwd.z * d + car.left.z * s2, 0.15)) return Math.max(0, d - car.ez);
+    return null;
+  }
+  // nothing in the lane at sideways offset lo (from about level with us to 34 m ahead), and no pillar in it
+  laneClear(lo) {
+    if (!this.carsClear(lo, -8, 34)) return false;
+    return this.probe(lo, 1.2, 1.0, Math.max(45, Math.max(0, this.car.vFwd) * 3.2)) == null; // (the whole pass, with a good 1 m to spare: the metro pillars and station supports sit just off the inner lane)
+  }
+  carsClear(lo, f0, f1) { // no car in the lane at sideways offset lo, from f0 to f1 metres ahead of us
+    const car = this.car;
+    for (const o of this.game.cars) { if (o === car) continue; const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z; if (f > f0 && f < f1 && Math.abs(l - lo) < 1.9) return false; }
+    return true;
   }
   get remaining() { // metres along the planned roads
     const W = this.game.world, car = this.car; let d = 0, px = car.pos.x, pz = car.pos.z;
@@ -230,13 +294,23 @@ export class AutopilotDriver extends TrafficDriver {
     const car = this.car, g = this.game, c = car.ctrl;
     const dg = Math.hypot(this.goal[0] - car.pos.x, this.goal[1] - car.pos.z);
     if (this.arrived || (this.queue.length <= 1 && dg < 10) || (dg < 6 && car.speed < 3)) { this.arrived = true; c.throttle = 0; c.brake = 1; c.steer = 0; car.signal = null; return; }
-    if (this.mode === 'taxi') { // somebody slow ahead in our lane: swing out round them, horn on
-      this.weaveT -= dt; if (this.weaveT <= 0) this.weave = 0;
-      for (const o of g.cars) {
+    if (this.mode === 'taxi') { // somebody slow ahead in our lane: pass them in the inner lane if it's clear for the whole pass, horn on
+      const P = this.path, v = Math.max(0, car.vFwd);
+      const junction = P.flags[P.seg] || P.flags[P.seg + 1] || P.flags[P.seg + 2] || (P.flags[P.seg + 3] && P.remainingTo(P.seg + 3, car.pos.x, car.pos.z) < 45);
+      if (this.weaveTo) { // passing: come back in once our own lane is clear beside us (never into the car we're passing)
+        this.weaveT -= dt; const home = this.carsClear(0, -7, 9);
+        const solid = this.probe(3.6, 1.2, 1.0, v * 1.6 + 12) != null; // a pillar / support coming up in the passing lane
+        if (home && (solid || junction || this.weaveT <= 0)) this.weaveTo = 0;
+      } else if (!junction) for (const o of g.cars) {
         if (o === car) continue; const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
-        if (f > 3 && f < 24 && Math.abs(l) < 1.9 && o.speed < car.speed + 2) { this.weave = 3.1; this.weaveT = 1.3; if (this.honkT <= 0) { this.honkT = 1.2; g.audio.honk(car.pos, 0.8); } break; }
+        if (f > 3 && f < 30 && Math.abs(l) < 1.9 && o.speed < car.speed + 2) { if (this.laneClear(3.6)) { this.weaveTo = 3.6; this.weaveT = 1.6; } if (this.honkT <= 0) { this.honkT = 1.2; g.audio.honk(car.pos, 0.8); } break; }
       }
     }
+    // ease across lanes (snapping across at speed overshoots onto the sidewalk)
+    this.weave = (this.weave || 0) + clamp((this.weaveTo || 0) - (this.weave || 0), -2.6 * dt, 2.6 * dt);
+    this.carAhead = this.onLine();
+    this.wallAhead = Math.abs(this.weave) > 0.4 ? this.probe(this.weave, 0.3, 1.0) : this.probe(this.weave); // (mid lane-change: the whole width, with room)
+    if ((this.path.lat || 0) > 1.5) { const w2 = this.probeStraight(); if (w2 != null && (this.wallAhead == null || w2 < this.wallAhead)) this.wallAhead = w2; } // off our line: watch straight ahead too
     // never just sit there: off the route -> plan again; nosed into something that isn't going anywhere -> back out
     if ((this.path.lat || 0) > 7) { this.offT = (this.offT || 0) + dt; if (this.offT > 2.5) { this.offT = 0; this.reroute(); } } else this.offT = 0;
     const queued = this.blockedT > 3.5 && g.cars.some((o) => { if (o === car || o.dead || !o.driver) return false; const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z; return f > 0 && f < car.ez + o.ez + 6 && Math.abs(l) < 2.4; }); // (waiting in line at a light isn't stuck)

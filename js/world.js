@@ -384,6 +384,7 @@ export class World {
   blocked(x, z, pad = 0) {
     const t = this._bk || (this._bk = []); this.query(x - pad - 1, z - pad - 1, x + pad + 1, z + pad + 1, t);
     for (const c of t) {
+      if (c.y0 > 2.5) continue; // (raised: a platform overhead)
       if (c.k === 0) { if (x > c.x0 - pad && x < c.x1 + pad && z > c.z0 - pad && z < c.z1 + pad && c.y1 > 0.5) return true; }
       else if (c.k === 2) { if (c.y1 > 0.5 && inPoly(c.pts, x, z, pad)) return true; }
       else if (!c.prop && c.y1 > 0.5) { if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return true; }

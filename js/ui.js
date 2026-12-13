@@ -157,7 +157,7 @@ export class UI {
   modsAct(act) {
     const g = this.g, car = g.playerCar; if (!car) return; const [k, v] = act.split(':');
     const r = k === 'remove' ? g.carMods.remove(car, v) : g.carMods.buy(car, k, v);
-    if (r === 'ok') { g.audio.register(); this.renderMods(k === 'remove' ? 'Taken off.' : k === 'paint' ? 'Fresh paint. Looking good.' : 'Fitted. Enjoy.'); } else { g.audio.uiBack(); this.renderMods(r); }
+    if (r === 'ok') { g.audio.register(); this.renderMods(k === 'remove' ? 'Taken off.' : k === 'paint' ? 'Fresh paint. Looking good.' : k === 'lasermount' ? `Laser moved to the ${v === 'front' ? 'bonnet' : v === 'back' ? 'boot' : 'roof'}.` : 'Fitted. Enjoy.'); } else { g.audio.uiBack(); this.renderMods(r); }
   }
   renderMods(msg) {
     const g = this.g, car = g.playerCar; if (!car) return; const m = car.mods || {}; const rows = []; const poor = (n) => (g.cash < n ? 'poor' : '');
@@ -170,13 +170,18 @@ export class UI {
     rows.push(row('<span class="mIcon"><svg viewBox="0 0 48 24"><rect x="6" y="5" width="36" height="3"/><rect x="6" y="16" width="36" height="3"/><rect x="11" y="5" width="3" height="14"/><rect x="34" y="5" width="3" height="14"/></svg></span>', 'Pushbar', 'Steel bar on the nose: front hits do half the damage and the bumper stays on.',
       m.pushbar ? [btn('', 'FITTED', null, 'owned'), btn('remove:pushbar', 'REMOVE', null, 'rem')] : [btn('pushbar', 'FIT', MODS.pushbar.price)]));
     rows.push('<h5>WEAPONS</h5>');
-    const desc = { minigun: 'Roof turret, 16 rounds a second: the helicopter\'s gun. Comes with 100 rounds.', laser: 'Hood-mounted. Single shot (two hits destroy a car) or a lock-on beam that burns through one in 2.5 s. 10 s to recharge, no ammo.', missiles: 'Side pods for up to 6 missiles. Each takes half a car\'s health. With auto aim they home in.' };
+    const desc = { minigun: 'Roof turret, 16 rounds a second: the helicopter\'s gun. Comes with 100 rounds.', laser: 'On the bonnet, roof or boot. Single shot (two hits destroy a car) or a lock-on beam that burns through one in 2.5 s. 10 s to recharge, no ammo.', missiles: 'Side pods for up to 6 missiles. Each takes half a car\'s health. With auto aim they home in.' };
     for (const w of CAR_WEAPONS) {
       const P = MODS[w], cur = m[w]; let b;
       if (!cur) b = [btn(`${w}:manual`, 'MANUAL AIM', P.manual), btn(`${w}:auto`, 'AUTO AIM', P.auto, 'auto')];
       else if (!cur.auto) b = [btn(`${w}:auto`, 'UPGRADE TO AUTO', P.auto - P.manual, 'auto'), btn(`remove:${w}`, 'REMOVE', null, 'rem')];
       else b = [btn('', 'FITTED · AUTO', null, 'owned'), btn(`remove:${w}`, 'REMOVE', null, 'rem')];
       rows.push(row(ic(w), `${P.name}${cur ? ` <small>${cur.auto ? 'AUTO AIM' : 'MANUAL'}</small>` : ''}`, desc[w], b));
+      if (w === 'laser' && cur) {
+        const mt = cur.mount || 'front';
+        rows.push(row('<span class="mIcon"></span>', `Laser position <small>${mt.toUpperCase()}</small>`, 'Bonnet: fires ahead. Roof: all the way round. Boot: fires behind you, at whoever\'s chasing. Moving it is free.', [['front', 'FRONT'], ['roof', 'ROOF'], ['back', 'BACK']].map(([k, l]) => btn(k === mt ? '' : `lasermount:${k}`, l, null, k === mt ? 'owned' : 'ammo')), 'sub'));
+        rows.push(row('<span class="mIcon"></span>', `Rapid recharge <small>${cur.fast ? '4 s' : '10 s'}</small>`, `Cuts the laser's recharge from ${MODS.laser.cool} s to ${MODS.laser.fastCool} s.`, cur.fast ? [btn('', 'FITTED', null, 'owned')] : [btn('laserfast', 'FIT', MODS.laser.fastPrice, 'ammo')], 'sub'));
+      }
       if (w === 'minigun' && cur) rows.push(row('<span class="mIcon"></span>', `Minigun belt <small>${m.ammo || 0} rounds</small>`, `${MODS.ammo.n} rounds.`, [btn('ammo', 'BUY', MODS.ammo.price, 'ammo')], 'sub'));
       if (w === 'missiles' && cur) { const room = MODS.missiles.max - (m.rockets || 0); rows.push(row('<span class="mIcon"></span>', `Missiles <small>${m.rockets || 0} / ${MODS.missiles.max} loaded</small>`, `${fmtMoney(MODS.missile.price)} each.`, room > 0 ? [btn('rocket', 'LOAD 1', MODS.missile.price, 'ammo'), btn('rockets', `FILL (${room})`, room * MODS.missile.price, 'ammo')] : [btn('', 'FULL', null, 'owned')], 'sub')); }
     }
@@ -206,7 +211,7 @@ export class UI {
     const spec = m[w];
     rows.push('<h5>AIM</h5><div class="armsRow">' + (spec.auto ? chip('aim', 'AUTO AIM', spec.aim) + chip('aim', 'MANUAL', !spec.aim) : '<p class="armsNote">Manual aim only: fire where the crosshair points. Upgrade to auto aim at <b>Lost Angels Customs</b>.</p>') + '</div>');
     if (w === 'laser') {
-      rows.push('<h5>LASER MODE</h5><div class="armsRow">' + chip('mode:single', 'SINGLE SHOT', spec.mode !== 'beam') + chip('mode:beam', 'LOCK-ON BEAM', spec.mode === 'beam') + '</div><p class="armsNote">Single: two hits destroy a car. Beam: locks on and burns through one in 2.5 s. Either way, 10 s to recharge.</p>');
+      rows.push('<h5>LASER MODE</h5><div class="armsRow">' + chip('mode:single', 'SINGLE SHOT', spec.mode !== 'beam') + chip('mode:beam', 'LOCK-ON BEAM', spec.mode === 'beam') + '</div><p class="armsNote">Single: two hits destroy a car. Beam: locks on and burns through one in 2.5 s. Either way, ' + (spec.fast ? MODS.laser.fastCool : MODS.laser.cool) + ' s to recharge.</p>');
       if (spec.auto) rows.push('<h5>AUTO FIRE</h5><div class="armsRow">' + chip('afire:on', 'ON', spec.autoFire !== false) + chip('afire:off', 'OFF', spec.autoFire === false) + '</div><p class="armsNote">With auto aim on, the laser shoots whatever it locks onto (from your target list) the moment it\'s charged, even while you use another weapon.</p>');
     }
     rows.push('<h5>AUTO AIM TARGETS</h5><div class="armsRow">' + [['police', 'POLICE'], ['traffic', 'TRAFFIC'], ['parked', 'PARKED CARS'], ['peds', 'PEDESTRIANS']].map(([k, l]) => chip(`tgt:${k}`, l, m.targets[k])).join('') + '</div>');

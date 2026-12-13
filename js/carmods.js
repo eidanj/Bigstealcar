@@ -13,6 +13,9 @@ const roofY = (t) => t.prof.cabH ?? t.H;
 const roofZ = (t) => (t.prof.rf + t.prof.rr) / 2;
 
 // per weapon: range, how far round from the nose it can reach (yaw), pitch limits (+ is down)
+const LASER_MOUNT = { front: { yaw: 0.8, rest: 0 }, roof: { yaw: Math.PI, rest: 0 }, back: { yaw: 0.8, rest: Math.PI } };
+const mountOf = (car, w) => { const M0 = MOUNT[w]; if (w !== 'laser') return { ...M0, rest: 0 }; const L = LASER_MOUNT[(car.mods.laser && car.mods.laser.mount) || 'front']; return { ...M0, yaw: L.yaw, rest: L.rest }; };
+const laserCool = (car) => (car.mods && car.mods.laser && car.mods.laser.fast ? MODS.laser.fastCool : MODS.laser.cool);
 const MOUNT = {
   minigun: { range: 120, yaw: Math.PI, up: -0.55, down: 0.32 },
   laser: { range: 230, yaw: 0.8, up: -0.4, down: 0.35 },
@@ -66,8 +69,10 @@ function minigunMount(t) {
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.98); pivot.add(muzzle);
   return { root, pivot, barrels, muzzle, yoke };
 }
-function laserMount(t) {
-  const root = new THREE.Group(); const p = t.prof; const z = clamp((p.ws + t.L / 2) / 2, p.ws + 0.25, t.L / 2 - 0.35), y = p.hoodH + 0.02;
+function laserMount(t, where = 'front', withGun = false) {
+  const root = new THREE.Group(); const p = t.prof; let z = clamp((p.ws + t.L / 2) / 2, p.ws + 0.25, t.L / 2 - 0.35), y = p.hoodH + 0.02, rest = 0;
+  if (where === 'roof') { z = roofZ(t) - (withGun ? 0.42 : 0); y = roofY(t) + 0.02; } // (behind the minigun when both are up there)
+  else if (where === 'back') { rest = Math.PI; const deck = (p.rg ?? p.rr) - (-t.L / 2); if (deck > 0.7) { z = clamp(((p.rg ?? p.rr) - t.L / 2) / 2, -t.L / 2 + 0.35, (p.rg ?? p.rr) - 0.2); y = (p.deckH ?? p.beltH) + 0.02; } else { z = (p.rr ?? -t.L * 0.3) + 0.35; y = roofY(t) + 0.02; } }
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.06, 12), M.dark); base.position.set(0, y + 0.02, z); root.add(base);
   const pivot = new THREE.Group(); pivot.position.set(0, y + 0.16, z); root.add(pivot);
   const neck = new THREE.Mesh(box(0.08, 0.12, 0.08, 0, -0.08, 0), M.dark); pivot.add(neck);
@@ -75,7 +80,8 @@ function laserMount(t) {
   const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12).rotateX(Math.PI / 2), M.lens); lens.position.z = 0.47; pivot.add(lens);
   const coils = new THREE.Mesh(mergeGeometries([0, 1, 2].map((i) => new THREE.TorusGeometry(0.088, 0.012, 6, 14).translate(0, 0, -0.1 + i * 0.1))), M.red); pivot.add(coils);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 0.5); pivot.add(muzzle);
-  return { root, pivot, muzzle, lens };
+  pivot.rotation.set(0, rest, 0, 'YXZ');
+  return { root, pivot, muzzle, lens, rest };
 }
 function missilePods(t) {
   const root = new THREE.Group(); const p = t.prof; const y = Math.min(p.beltH - 0.02, roofY(t) - 0.25), z = clamp(roofZ(t) + 0.1, -t.L * 0.2, t.L * 0.2); const slots = [];
@@ -124,8 +130,10 @@ export class CarMods {
       const P = MODS[item]; const auto = opt === 'auto'; const cur = m[item];
       if (cur && (cur.auto || !auto)) return 'Already fitted.';
       err = pay(cur ? P.auto - P.manual : auto ? P.auto : P.manual);
-      if (!err) { m[item] = { auto, aim: auto, ...(item === 'laser' ? { mode: (cur && cur.mode) || 'single', autoFire: true } : {}) }; if (!cur) m.sel = item; if (item === 'minigun' && !cur) m.ammo = Math.max(m.ammo || 0, 100); }
-    } else if (item === 'ammo') { if (!m.minigun) return 'Fit a minigun first.'; err = pay(MODS.ammo.price); if (!err) m.ammo = (m.ammo || 0) + MODS.ammo.n; }
+      if (!err) { m[item] = { auto, aim: auto, ...(item === 'laser' ? { mode: (cur && cur.mode) || 'single', autoFire: true, mount: (cur && cur.mount) || 'front', fast: !!(cur && cur.fast) } : {}) }; if (!cur) m.sel = item; if (item === 'minigun' && !cur) m.ammo = Math.max(m.ammo || 0, 100); }
+    } else if (item === 'lasermount') { if (!m.laser) return 'Fit a laser first.'; if (!LASER_MOUNT[opt]) return 'Nowhere to put it.'; if (m.laser.mount === opt) return 'It\'s already there.'; m.laser.mount = opt; }
+    else if (item === 'laserfast') { if (!m.laser) return 'Fit a laser first.'; if (m.laser.fast) return 'Already fitted.'; err = pay(MODS.laser.fastPrice); if (!err) m.laser.fast = true; }
+    else if (item === 'ammo') { if (!m.minigun) return 'Fit a minigun first.'; err = pay(MODS.ammo.price); if (!err) m.ammo = (m.ammo || 0) + MODS.ammo.n; }
     else if (item === 'rocket' || item === 'rockets') {
       if (!m.missiles) return 'Fit missile pods first.'; const room = MODS.missiles.max - (m.rockets || 0); if (room <= 0) return 'Pods are full (6 missiles).';
       const n = item === 'rocket' ? 1 : room; err = pay(n * MODS.missile.price); if (!err) m.rockets = (m.rockets || 0) + n;
@@ -145,7 +153,7 @@ export class CarMods {
     const t = car.type; const root = new THREE.Group(); root.position.y = -car.comH; G.add(root); const A = car.acc = { root };
     if (m.pushbar) root.add(pushbarMesh(t));
     if (m.minigun) { A.gun = minigunMount(t); root.add(A.gun.root); }
-    if (m.laser) { A.laser = laserMount(t); root.add(A.laser.root); }
+    if (m.laser) { A.laser = laserMount(t, m.laser.mount || 'front', !!m.minigun); root.add(A.laser.root); }
     if (m.missiles) { A.pods = missilePods(t); root.add(A.pods.root); }
     root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     this.podsShow(car);
@@ -165,12 +173,12 @@ export class CarMods {
   aimPoint(o) { return o.wheels ? _d.copy(o.pos) : _d.set(o.pos.x, o.pos.y + 1.15 * (o.scale || 1), o.pos.z); }
   // best thing to lock onto for this weapon: closest to where the nose (or for the roof gun, the camera) points
   findLock(car, w, prev) {
-    const g = this.g, Mo = MOUNT[w], A = car.acc; const from = this.muzzle(car, w); if (!from) return null;
-    const cands = [];
-    const look = w === 'minigun' ? (() => { const d = _c; g.camera.getWorldDirection(d); d.y = 0; return d.normalize(); })() : car.fwd;
+    const g = this.g, Mo = mountOf(car, w), A = car.acc; const from = this.muzzle(car, w); if (!from) return null;
+    const cands = []; const back = Mo.rest ? -1 : 1; const fx = car.fwd.x * back, fz = car.fwd.z * back; // (a boot-mounted laser looks behind)
+    const look = Mo.yaw >= Math.PI ? (() => { const d = _c; g.camera.getWorldDirection(d); d.y = 0; return d.normalize(); })() : _c.set(fx, 0, fz);
     const add = (o) => {
       const p = this.aimPoint(o); const dx = p.x - car.pos.x, dz = p.z - car.pos.z; const dist = Math.hypot(dx, dz); if (dist > Mo.range || dist < 2) return;
-      const f = (dx * car.fwd.x + dz * car.fwd.z) / dist, ang = Math.acos(clamp(f, -1, 1)); if (ang > Mo.yaw) return;
+      const f = (dx * fx + dz * fz) / dist, ang = Math.acos(clamp(f, -1, 1)); if (ang > Mo.yaw) return;
       const la = Math.acos(clamp((dx * look.x + dz * look.z) / dist, -1, 1));
       cands.push({ o, score: dist * (1 + la * 1.4) - (o === prev ? 25 : 0) });
     };
@@ -200,9 +208,9 @@ export class CarMods {
   }
   // swing a turret toward a world point, within its limits; returns true when it's (nearly) on it
   point(car, part, w, at, dt) {
-    if (!part) return true; const Mo = MOUNT[w];
+    if (!part) return true; const Mo = mountOf(car, w);
     const lp = part.root.worldToLocal(_a.copy(at)).sub(part.pivot.position);
-    const yaw = clamp(Math.atan2(lp.x, lp.z), -Mo.yaw, Mo.yaw), pit = clamp(-Math.atan2(lp.y, Math.hypot(lp.x, lp.z)), Mo.up, Mo.down);
+    let rel = Math.atan2(lp.x, lp.z) - Mo.rest; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); const yaw = Mo.rest + clamp(rel, -Mo.yaw, Mo.yaw), pit = clamp(-Math.atan2(lp.y, Math.hypot(lp.x, lp.z)), Mo.up, Mo.down);
     const r = part.pivot.rotation; const k = Math.min(1, dt * 12);
     const dy = Math.atan2(Math.sin(yaw - r.y), Math.cos(yaw - r.y)); r.set(r.x + (pit - r.x) * k, r.y + dy * k, 0, 'YXZ');
     return Math.abs(dy) < 0.12 && Math.abs(pit - r.x) < 0.12;
@@ -236,7 +244,7 @@ export class CarMods {
     // the laser fires itself (auto aim + auto fire): it hunts its own target whatever weapon you're using
     const L = m.laser, lAuto = !!(L && L.auto && L.aim && L.autoFire !== false);
     const lTgt = this.beam && this.beam.o ? this.beam.o : lAuto ? (w === 'laser' && this.lock ? this.lock.o : this.track(car, 'laser', dt)) : null;
-    const lAim = lTgt ? this.aimPoint(lTgt).clone() : w === 'laser' ? aim : _b.copy(car.pos).addScaledVector(car.fwd, 30);
+    const lAim = lTgt ? this.aimPoint(lTgt).clone() : w === 'laser' ? aim : _b.copy(car.pos).addScaledVector(car.fwd, L && L.mount === 'back' ? -30 : 30);
     // turrets: the one in use follows the aim, the laser its own target, the rest look ahead
     if (A.gun) this.point(car, A.gun, 'minigun', w === 'minigun' ? aim : _c.copy(car.pos).addScaledVector(car.fwd, 30), dt);
     if (A.laser) this.point(car, A.laser, 'laser', lAim, dt);
@@ -302,7 +310,7 @@ export class CarMods {
       g.effects.glow.emit(end.x, end.y, end.z, 0, 0.2, 0, 0.12, 1.2, 1.6, 3, 0.4, 0.3, 0.9);
       if ((b.snd -= dt) <= 0) { b.snd = 0.12; g.audio.burst && g.audio.burst(1800, 0.25, 0.12, 0.12); }
       const done = (!fire && !b.auto) || b.t >= 2.5 || (b.o && (b.o.dead || (b.o.state && b.o.state !== 'walk')));
-      if (done) { this.stopBeam(); car.laserCool = MODS.laser.cool; }
+      if (done) { this.stopBeam(); car.laserCool = laserCool(car); }
       return;
     }
     if (this.flashT > 0) { this.flashT -= dt; this.drawBeam(this.flashA, this.flashB, 0.05 + this.flashT * 0.25); if (this.flashT <= 0) this.hideBeam(); }
@@ -323,7 +331,7 @@ export class CarMods {
     const hit = g.weapons.raycast(tip, d, 0.2, 260, g.player.char, car); const end = hit ? hit.point : tip.clone().addScaledVector(d, 260);
     if (hit) { const v = hit.kind === 'car' ? hit.car : hit.kind === 'char' ? hit.ch : null; if (v) this.zap(car, v, v.wheels ? 501 : 999, hit.point, d); g.effects.sparksAt(hit.point, 14, null, 6, 1); g.effects.smokeAt(hit.point.x, hit.point.y, hit.point.z, 0, 0.6, 0, 0.5, 0.25, 0.6, 1.6); }
     this.flashA = tip; this.flashB = end; this.flashT = 0.22; this.drawBeam(tip, end, 0.12);
-    g.audio.burst && g.audio.burst(2400, 0.7, 0.35, 0.3); g.rig.shake(0.05); car.laserCool = MODS.laser.cool;
+    g.audio.burst && g.audio.burst(2400, 0.7, 0.35, 0.3); g.rig.shake(0.05); car.laserCool = laserCool(car);
     if (!this._toldZap || g.t - this._toldZap > 3) { this._toldZap = g.t; g.wanted.crime(6, g.wanted.stars === 0 ? '~r~Laser fire!~w~' : null, { type: 'shots', x: car.pos.x, z: car.pos.z }); }
   }
   drawBeam(a, b, r) {
@@ -389,7 +397,7 @@ export class CarMods {
     if (key !== this._hud) {
       this._hud = key; el.classList.remove('hidden');
       el.innerHTML = `<span class="ai">${WEAPON_INFO[w].icon}</span><span class="an"><b>${WEAPON_INFO[w].short}</b><i>${auto ? '<em class="on">AUTO AIM</em>' : '<em>MANUAL</em>'}${mode ? ` · ${mode}` : ''}</i></span><span class="am ${w === 'laser' && cool > 0 ? 'cool' : ''}">${ammo}</span>${g.touch ? '' : '<kbd>T</kbd>'}`;
-      el.style.setProperty('--cool', w === 'laser' ? `${Math.round((1 - cool / MODS.laser.cool) * 100)}%` : '100%');
+      el.style.setProperty('--cool', w === 'laser' ? `${Math.round((1 - cool / laserCool(car)) * 100)}%` : '100%');
     }
     const L = this.lockEl; const o = (this.beam && this.beam.o) || (this.lock && this.lock.o);
     if (o) {

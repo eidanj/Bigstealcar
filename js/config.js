@@ -77,7 +77,7 @@ CITY.PIER_Z = 132;
 export const MODS = {
   pushbar: { name: 'Pushbar', price: 250 },
   minigun: { name: 'Roof Minigun', manual: 20000, auto: 50000 },
-  laser: { name: 'Laser Cannon', manual: 45000, auto: 75000, cool: 10 },
+  laser: { name: 'Laser Cannon', manual: 45000, auto: 75000, cool: 10, fastCool: 4, fastPrice: 15000 }, // mount: front (bonnet) / roof / back (boot)
   missiles: { name: 'Missile Pods', manual: 9000, auto: 15000, max: 6 },
   ammo: { price: 150, n: 100 },   // a belt of minigun rounds
   missile: { price: 350 },        // each, up to 6 loaded
