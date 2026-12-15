@@ -33,6 +33,8 @@ import { Metro } from './train.js';
 import { Medic } from './medic.js';
 import { Heli } from './heli.js';
 import { Phone } from './phone.js';
+import { Season } from './season.js';
+import { warmSoftBody, setCarTypes } from './softbody.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
 function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
 import { Showcase, Dealer, PoliceJob } from './career.js';
@@ -75,7 +77,13 @@ class Game {
     this.props = new Props(this.scene, null); this.world = new World(this.scene, this.props); this.props.setWorld(this.world);
     await this.world.build(progress);
     progress(0.84, 'Polishing the paint');
-    this.carFactory = new CarFactory(); this.wheels = new Wheels(this.scene); this.humans = new HumanRenderer(this.scene, 96); this.effects = new Effects(this.scene, this.world);
+    this.carFactory = new CarFactory();
+    { // fold-ready versions of the common cars (finely tessellated panels), so the first crash in each doesn't stutter
+      setCarTypes(CAR_TYPES); const w = new Map(); for (const [k, n] of [...TRAFFIC_MIX, ...PARKED_MIX]) w.set(k, (w.get(k) || 0) + n); const keys = [...[...w].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k), 'police', 'volt']; // (the most common ones; rarer models get done on their first crash)
+      const tw = performance.now(); for (let i = 0; i < keys.length; i++) { progress(0.84 + 0.05 * i / keys.length, 'Tuning the crumple zones'); try { warmSoftBody(this, keys[i]); } catch (e) { console.warn('soft warm', keys[i], e); } await new Promise((r) => setTimeout(r, 0)); }
+      window.__warmMs = Math.round(performance.now() - tw); void tw;
+    }
+    this.wheels = new Wheels(this.scene); this.humans = new HumanRenderer(this.scene, 96); this.effects = new Effects(this.scene, this.world);
     // the reflection probe sees the static world (layer 2): buildings, streets, trees, lamps, sky, sea, clouds and the lights
     this.env.camPos = this.camera.position;
     const L2 = (o) => o.traverse((q) => q.layers.enable(2)); L2(this.world.root); L2(this.props.root);
@@ -92,7 +100,7 @@ class Game {
     $('#apBtn').addEventListener('click', () => { if (this.state === 'play' && this.playerCar) this.autopilotMenu(this.playerCar); }); this.world.onBlast = (p, r, B) => this.destruct.blast(p, r, B); this.metro = new Metro(this); this.medic = new Medic(this, this.save.medic);
     // gun store clerks + one interior light that follows the player to the nearest store
     for (const st of this.world.specials.stores || []) { const c = new Character(this, { skin: 0xc68642, hair: 0x2b1b12, shirt: 0x2f6f3a, sleeve: 0xe9e4da, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
-    this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this); this.phone = new Phone(this);
+    this.showcase = new Showcase(this); this.dealer = new Dealer(this); this.police = new PoliceJob(this); this.phone = new Phone(this); this.season = new Season(this);
     { const dl = this.world.specials.dealer; if (dl) { const c = new Character(this, { skin: 0xf1c27d, hair: 0x3b2a1a, shirt: 0xf2f2f2, sleeve: 0x22252b, pants: 0x22252b, shoes: 0x111111 }, dl.clerk[0], dl.clerk[1], Math.PI); c.store = dl; this.npcs.push(c); } }
     { const hs = this.world.specials.hospital; if (hs && hs.desk) { const c = new Character(this, { skin: 0xc68642, hair: 0x1b1b1b, shirt: 0xf2f4f7, sleeve: 0xf2f4f7, pants: 0x1d3557, shoes: 0x111111 }, hs.desk[0] + 2.2, hs.desk[1] + 0.4, Math.PI); c.store = hs; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
@@ -185,6 +193,7 @@ class Game {
       this.trafficTarget = s.quality === 'low' ? 8 : 11; this.parkedTarget = s.quality === 'low' ? 10 : 14; this.pedTarget = s.quality === 'low' ? 13 : 20;
       this.scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => { m.needsUpdate = true; }); } });
     }
+    if (key === 'season' && this.season) this.season.apply();
     if ((key === 'all' || key === 'time') && this.state !== 'menu' && this.state !== 'intro' && this.state !== 'boot') this.env.setTimeMode(s.time);
     if (key === 'touch') { this.applyTouchMode(); this.hud && this.hud.resize(); }
     if (key === 'all' || key === 'volume' || key === 'music') this.audio.setVolume(s.volume, s.music);
@@ -338,8 +347,8 @@ class Game {
     if (vn > 9) this.audio.glass(p);
     this.audio.crash(p, hard);
     const dmg = (vn - 3) * 13 * (car.role === 'police' ? 0.7 : 1);
-    car.dent(p, n, dmg * (other ? other.mass / (car.mass + other.mass) * 2 : 1), other ? 1.05 : car.hitR);
-    if (other && other.dent) other.dent(p, n.clone().negate(), dmg * (car.mass / (car.mass + other.mass)) * 2, 1.05);
+    car.dent(p, n, dmg * (other ? other.mass / (car.mass + other.mass) * 2 : 1), other ? 0.62 : car.hitR); // (another car: a bumper-sized impactor, so the dent stays where it hit)
+    if (other && other.dent) other.dent(p, n.clone().negate(), dmg * (car.mass / (car.mass + other.mass)) * 2, 0.62);
     if (isPlayer) {
       this.rig.shake(hard * 0.5); if (vn > 6) this.stunts.crashed();
       const victim = car === this.playerCar ? other : car;
@@ -467,7 +476,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
@@ -493,7 +502,7 @@ class Game {
     } else this.carBustT = 0;
     // world + lighting
     this.world.update(dt); { const qk = { low: 0.62, medium: 0.8, high: 1, ultra: 1.15 }[this.settings.quality] || 1; this.props.qualityK = qk; this.props.cullFar = (this.playerCar && this.playerCar.isHeli ? 720 : 470) * qk; } this.props.update(dt, this.world, this.focus);
-    this.env.update(dt, this.focus, this.settings);
+    this.env.update(dt, this.focus, this.settings); if (this.season) this.season.fog();
     const night = this.env.night; if (Math.abs(night - this.night) > 0.004 || this.frameN < 3) { this.night = night; this.world.setNight(night); this.carFactory.setNight(night); }
     this.bloom.strength = 0.18 + night * 0.62; this.bloom.threshold = 3.2 - night * 2.25; this.bloom.radius = 0.5 + night * 0.25;
     // per-car fx + visuals

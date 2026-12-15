@@ -337,9 +337,13 @@ export class Weapons {
   }
 
   // ---------- police return fire ----------
+  // where on the player a shot aims (chest, or the middle of the car)
+  playerAim() { const g = this.g, car = g.playerCar; return car ? car.pos.clone().add(new V3(0, 0.3, 0)) : g.player.char.pos.clone().add(new V3(0, 1.2, 0)); }
+  // a clear line from a muzzle to the player, in 3D: walls, roofs (you on top of a building), the viaduct all block it
+  canHitPlayer(from) { const t = this.playerAim(); return this.g.world.raycast(from.x, from.y, from.z, t.x, t.y, t.z) >= 0.985; }
   npcShoot(from, accuracy, dmg) {
-    const g = this.g; const car = g.playerCar; const tgt = car ? car.pos.clone().add(new V3(0, 0.3, 0)) : g.player.char.pos.clone().add(new V3(0, 1.2, 0));
-    const hit = Math.random() < accuracy; let end;
+    const g = this.g; const tgt = this.playerAim();
+    const hit = Math.random() < accuracy && this.canHitPlayer(from); let end; // (no line, no hit: the round goes into whatever's in the way)
     if (hit) { end = tgt; this.hurtPlayer(dmg, from); }
     else {
       const d = tgt.clone().sub(from).normalize(); d.x += (Math.random() - 0.5) * 0.12; d.y += (Math.random() - 0.5) * 0.06; d.z += (Math.random() - 0.5) * 0.12; d.normalize();

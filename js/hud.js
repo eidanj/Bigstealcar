@@ -217,6 +217,7 @@ export class HUD {
     const icon = (col, letter, r = 7) => (cx2) => { cx2.fillStyle = col; cx2.strokeStyle = '#111'; cx2.lineWidth = 1.5; cx2.beginPath(); cx2.arc(0, 0, r, 0, 7); cx2.fill(); cx2.stroke(); cx2.fillStyle = '#111'; cx2.font = `bold ${r * 1.3}px Arial`; cx2.textAlign = 'center'; cx2.textBaseline = 'middle'; cx2.fillText(letter, 0, 1); };
     for (const s of g.world.specials.spray || []) blip(s.x, s.z, icon('#7bdff2', 'S', 6), false);
     for (const s of g.world.specials.mods || []) blip(s.x, s.z, icon('#ff8c1a', 'C', 6), false);
+    if (g.season && g.season.on && g.season.treePos) blip(g.season.treePos[0], g.season.treePos[1], icon('#2a9d4b', '★', 6), false);
     if (g.world.specials.police) blip(g.world.specials.police.x, g.world.specials.police.z, icon('#4361ee', 'P', 6), false);
     for (const st of g.world.specials.stores || []) blip(st.x, st.z, icon('#ff8c42', 'A', 6), false);
     if (g.world.specials.dealer) blip(...g.world.specials.dealer.icon, icon('#ffd60a', '$', 6), false);
@@ -298,6 +299,7 @@ export class HUD {
     const ic = (wx, wz, col, letter, r = 8) => { const [px, py] = M(wx, wz); x.fillStyle = col; x.strokeStyle = '#111'; x.lineWidth = 2; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#111'; x.font = `bold ${r * 1.25}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(letter, px, py + 1); };
     for (const s2 of g.world.specials.spray || []) ic(s2.x, s2.z, '#7bdff2', 'S');
     for (const s2 of g.world.specials.mods || []) ic(s2.x, s2.z, '#ff8c1a', 'C');
+    if (g.season && g.season.on && g.season.treePos) ic(g.season.treePos[0], g.season.treePos[1], '#2a9d4b', '★');
     if (g.world.specials.police) ic(g.world.specials.police.x, g.world.specials.police.z, '#4361ee', 'P');
     for (const st of g.world.specials.stores || []) ic(st.x, st.z, '#ff8c42', 'A');
     if (g.world.specials.dealer) { const [dx, dz] = g.world.specials.dealer.icon; ic(dx, dz, '#ffd60a', '$', 9); const [px, py] = M(dx, dz); x.fillStyle = '#fff'; x.font = '600 12px Oswald, Arial'; x.textAlign = 'center'; x.fillText('Big Deal Autos', px, py + 20); }

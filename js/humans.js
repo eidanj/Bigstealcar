@@ -109,7 +109,8 @@ export class Character {
   move(dt, wish, jump = false, accel = 12) {
     const world = this.game.world;
     if (this.state !== 'walk') return;
-    const a = this.onGround ? accel : accel * 0.25;
+    const sea = this.game.season; const ice = this.onGround && sea && sea.on && sea.iceAt(this.pos.x, this.pos.z); // (on ice your feet barely bite)
+    const a = this.onGround ? (ice ? accel * 0.1 : accel) : accel * 0.25;
     this.vel.x = damp(this.vel.x, wish.x, a, dt); this.vel.z = damp(this.vel.z, wish.z, a, dt);
     if (jump && this.onGround) {
       this.vel.y = 5.4; this.onGround = false; this.game.audio && this.game.audio.jump && this.game.audio.jump(this.pos);

@@ -57,6 +57,7 @@ function bluntTips(p, cut) {
 // ---- surface shaders: world-space variation so big flat areas don't show their texture repeating ----
 const HASH = 'float bscHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }';
 function surfaceShader(mat, kind, noise) {
+  mat.userData.surface = kind; // (the holiday snow reads this: streets get patchy slush, not a white sheet)
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noise };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')

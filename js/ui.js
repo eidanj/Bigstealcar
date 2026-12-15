@@ -57,6 +57,7 @@ const OPTS = {
   invertY: [[false, 'OFF'], [true, 'ON']], showFps: [[false, 'OFF'], [true, 'ON']],
   touch: [['auto', 'AUTO'], ['on', 'ON'], ['off', 'OFF']],
   fps: [['auto', 'AUTO'], [30, '30 · BATTERY SAVER'], [60, '60'], [0, 'UNLIMITED']],
+  season: [['auto', 'AUTO · DEC 1 – JAN 15'], ['on', 'ALWAYS ON'], ['off', 'OFF']],
 };
 
 export class UI {
@@ -123,7 +124,7 @@ export class UI {
       inp.oninput = () => { g.settings[key] = parseFloat(inp.value); b.textContent = fmt(g.settings[key]); g.applySettings(key); this.syncSettings(row); };
       row._upd = upd; upd(); root.appendChild(row);
     };
-    pick('quality', 'Graphics quality'); pick('fps', 'Frame rate'); pick('time', 'Time of day'); pick('dayMinutes', 'Length of a day');
+    pick('quality', 'Graphics quality'); pick('fps', 'Frame rate'); pick('season', 'Holiday snow'); pick('time', 'Time of day'); pick('dayMinutes', 'Length of a day');
     slider('volume', 'Master volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}`); slider('music', 'Radio & music', 0, 1, 0.05, (v) => `${Math.round(v * 100)}`);
     slider('sens', 'Look sensitivity', 0.3, 3, 0.1, (v) => v.toFixed(1)); pick('invertY', 'Invert look');
     slider('fov', 'Field of view', 50, 80, 1, (v) => `${v}°`); pick('units', 'Speed units'); pick('showFps', 'Show FPS'); pick('touch', 'Touch controls');

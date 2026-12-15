@@ -80,6 +80,7 @@ export class Vehicle {
     if (!this.driver) brakeIn = Math.max(brakeIn, 0.25); // parked: hold still
     // ---- pass 1: suspension raycasts
     let n = 0; const hi = this._hi = this.aloft(world); // (up on a roof, a platform or the viaduct: the wheels find that instead of the street)
+    const sea = this.game.season && this.game.season.on ? this.game.season : null;
     for (const w of this.wheels) {
       const mount = _d.copy(w.local).applyQuaternion(this.quat).add(this.pos);
       w.prevComp = w.comp; w.contact = false;
@@ -90,6 +91,7 @@ export class Vehicle {
       if (dist > maxLen || dist < -0.6) { w.comp = 0; continue; }
       w.comp = maxLen - dist; w.contact = true; n++;
       w.cp.copy(mount).addScaledVector(up, -dist);
+      w.ice = sea && !hi && sea.iceAt(w.cp.x, w.cp.z); // (black ice: almost no grip)
     }
     this.grounded = n;
     // anti-roll bars
@@ -111,7 +113,7 @@ export class Vehicle {
       const ws = _f.crossVectors(nrm, wf).normalize();
       const vLong = vP.dot(wf), vLat = vP.dot(ws);
       // lateral
-      const mu = mu0 * (hb && !w.front ? 0.58 : 1);
+      const mu = mu0 * (hb && !w.front ? 0.58 : 1) * (w.ice ? 0.14 : 1);
       const alpha = Math.atan2(vLat, Math.max(Math.abs(vLong), 2.5));
       let Fy = -11 * alpha * Fz; const FyMax = mu * Fz;
       if (Math.abs(alpha) > 0.16) Fy *= lerp(1, 0.82, smooth(0.16, 0.5, Math.abs(alpha))); // past the peak, grip falls off

@@ -157,7 +157,7 @@ export class Peds {
       gun(); ch.faceToward(dx, dz, dt, 14); ch.aimPose = true; ch.aimPitch = 0; ch.twoHand = false;
       if (d < 7) wish.set(-dx / d * 3, 0, -dz / d * 3); else if (d > 16) wish.set(dx / d * 3.5, 0, dz / d * 3.5);
       B.shootT = (B.shootT ?? 0.8) - dt;
-      if (B.shootT <= 0 && W.raycast(ch.pos.x, 1.45, ch.pos.z, target.x, 1.2, target.z) >= 1) { B.shootT = 0.9 + Math.random() * 0.6; g.weapons.npcShoot(g.weapons.muzzlePos(ch, ch.gun), clamp(0.4 - d * 0.015, 0.1, 0.4), 6); }
+      if (B.shootT <= 0 && g.weapons.canHitPlayer(ch.pos.clone().setY(ch.pos.y + 1.45))) { B.shootT = 0.9 + Math.random() * 0.6; g.weapons.npcShoot(g.weapons.muzzlePos(ch, ch.gun), clamp(0.4 - d * 0.015, 0.1, 0.4), 6); }
       this.copsNotice(ch, dt);
     } else if (B.mode === 'ambush') { // taking potshots at a cruiser, then legging it
       const car = B.prey;
@@ -269,7 +269,7 @@ export class Peds {
         const shooting = g.wanted.stars >= 3 || ch.aggro;
         if (shooting) {
           if (!ch.gun) { ch.gun = g.weapons.takeCopGun(); if (!ch.handM) ch.handM = new THREE.Matrix4(); }
-          const los = d < 42 && W.raycast(ch.pos.x, 1.45, ch.pos.z, pp.x, 1.45, pp.z) >= 1;
+          const los = d < 42 && g.weapons.canHitPlayer(ch.pos.clone().setY(ch.pos.y + 1.45)); // (in 3D: up on a roof, the edge hides you)
           if (los && d < 17) { // hold position and open fire
             ch.faceToward(dx, dz, dt, 14); ch.aimPose = true; ch.aimPitch = 0; ch.twoHand = false;
             ch.shootT = (ch.shootT ?? 0.7) - dt;

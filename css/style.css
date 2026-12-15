@@ -523,3 +523,4 @@ body.passenger #touch > *:not(.exit):not(.drift):not(.topbtns) { display: none !
 body.passenger #touch .exit, body.passenger #touch .drift { font-size: 0 !important; }
 body.passenger #touch .exit::after { content: 'GET OUT'; font-size: calc(var(--u) * 0.16); } body.passenger #touch .drift::after { content: 'SKIP'; font-size: calc(var(--u) * 0.16); }
 body.passenger #apBtn, body.passenger #carArms { display: none !important; }
+body:not(.xmas) .xmasLegend { display: none; }
