@@ -34,6 +34,7 @@ import { Medic } from './medic.js';
 import { Heli } from './heli.js';
 import { Phone } from './phone.js';
 import { Season } from './season.js';
+import { RayTracePass, patchGloss } from './raytrace.js';
 import { warmSoftBody, setCarTypes } from './softbody.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
 function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
@@ -164,6 +165,7 @@ class Game {
     // near-field cap for point/spot lights: a lamp a metre from a surface lights it like one ~2 m away instead of
     // blowing it out to pure white (cop flashers, headlights nosed up to another car)
     THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 3.0 )');
+    patchGloss(); // (opaque surfaces tell the ray tracer how glossy they are)
     const canvas = $('#game');
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.7; r.outputColorSpace = THREE.SRGBColorSpace;
@@ -174,15 +176,24 @@ class Game {
     const q = this.settings.quality; const samples = { low: 0, medium: 2, high: 4, ultra: 4 }[q];
     if (this.composer) this.composer.dispose();
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples });
+    const rtMode = this.rtMode(); if (rtMode !== 'off') rt.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight); // (the rays are marched through this)
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.35, 0.55, 0.92); this.bloom.enabled = q !== 'low';
+    this.rtPass = rtMode !== 'off' ? new RayTracePass(this, rtMode, q) : null; if (this.rtPass) this.composer.addPass(this.rtPass);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.35, 0.55, 0.92); this.bloom.enabled = q !== 'low'; this.bloomFor(this.bloomNight || 0); // (right away: a menu rebuild while paused mustn't show the default glare)
     // bloom input is capped so a single scorching highlight (sun glint, a lamp in your face) can't flood the screen
     { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\ttexel.rgb *= min( 1.0, 3.5 / max( luminance( texel.rgb ), 1e-4 ) );'); hp.needsUpdate = true; }
     this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade);
     this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight);
   }
+  // ray tracing: 'off' | 'refl' (reflections) | 'full' (reflections + ambient occlusion); auto = full on a desktop at High/Ultra
+  rtMode() {
+    const v = this.settings.raytrace || 'auto'; if (v !== 'auto') return v;
+    const touchy = this.touch || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+    const q = this.settings.quality; return touchy || q === 'low' ? 'off' : q === 'medium' ? 'refl' : 'full';
+  }
+  bloomFor(night) { this.bloomNight = night; this.bloom.strength = 0.18 + night * 0.62; this.bloom.threshold = 3.2 - night * 2.25; this.bloom.radius = 0.5 + night * 0.25; }
   resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight); this.composer && this.composer.setSize(innerWidth, innerHeight); this.hud && this.hud.resize(); }
   fpsCap() { const f = this.settings.fps; if (f === 'auto' || f == null) return this.touch && this.settings.quality === 'low' ? 30 : 60; return +f || 0; }
   applySettings(key) {
@@ -196,6 +207,7 @@ class Game {
     if (key === 'season' && this.season) this.season.apply();
     if ((key === 'all' || key === 'time') && this.state !== 'menu' && this.state !== 'intro' && this.state !== 'boot') this.env.setTimeMode(s.time);
     if (key === 'touch') { this.applyTouchMode(); this.hud && this.hud.resize(); }
+    if (key === 'raytrace' || (key === 'touch' && (this.settings.raytrace || 'auto') === 'auto')) this.buildComposer();
     if (key === 'all' || key === 'volume' || key === 'music') this.audio.setVolume(s.volume, s.music);
     if (key === 'showFps') this.hud.fpsEl.textContent = '';
   }
@@ -504,7 +516,7 @@ class Game {
     this.world.update(dt); { const qk = { low: 0.62, medium: 0.8, high: 1, ultra: 1.15 }[this.settings.quality] || 1; this.props.qualityK = qk; this.props.cullFar = (this.playerCar && this.playerCar.isHeli ? 720 : 470) * qk; } this.props.update(dt, this.world, this.focus);
     this.env.update(dt, this.focus, this.settings); if (this.season) this.season.fog();
     const night = this.env.night; if (Math.abs(night - this.night) > 0.004 || this.frameN < 3) { this.night = night; this.world.setNight(night); this.carFactory.setNight(night); }
-    this.bloom.strength = 0.18 + night * 0.62; this.bloom.threshold = 3.2 - night * 2.25; this.bloom.radius = 0.5 + night * 0.25;
+    this.bloomFor(night);
     // per-car fx + visuals
     const cam = this.camera.position; let sirenD = 1e9, nearestCop = null; let scrape = this.scraping; this.scraping = 0;
     for (const car of this.cars) {
