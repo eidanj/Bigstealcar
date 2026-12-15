@@ -550,6 +550,11 @@ export class World {
     }
     this.shops = []; this.ensureShops();
     this.gb = { side: new GB(), top: new GB(), grass: new GB(), curb: new GB(), roof: new GB(), props: new GB(), metal: new GB(), asphalt: new GB(), chevron: new GB(), sand: new GB() };
+    { // remember every roof as it's laid (the holiday snow piles up on them)
+      this.roofPatches = []; const R0 = this.gb.roof, top0 = R0.top.bind(R0), poly0 = R0.poly.bind(R0);
+      R0.top = (x0, x1, y, z0, z1, ts, col) => { this.roofPatches.push({ r: [Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1)], y }); return top0(x0, x1, y, z0, z1, ts, col); };
+      R0.poly = (pts, y, ts, col) => { this.roofPatches.push({ pts: pts.map((q) => [q[0], q[1]]), y }); return poly0(pts, y, ts, col); };
+    }
   }
 
   buildGround() { /* the road surface is built from the land mask (buildCoastGround), there is no plane under the sea */ }
