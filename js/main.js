@@ -35,6 +35,7 @@ import { Heli } from './heli.js';
 import { Phone } from './phone.js';
 import { Season } from './season.js';
 import { RayTracePass, patchGloss } from './raytrace.js';
+import { SunRaysPass } from './sunrays.js';
 import { warmSoftBody, setCarTypes } from './softbody.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
 function AnyVehicle(game, type, ...a) { return CAR_TYPES[type] && CAR_TYPES[type].heli ? new Heli(game, type, ...a) : new Vehicle(game, type, ...a); }
@@ -176,10 +177,13 @@ class Game {
     const q = this.settings.quality; const samples = { low: 0, medium: 2, high: 4, ultra: 4 }[q];
     if (this.composer) this.composer.dispose();
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples });
-    const rtMode = this.rtMode(); if (rtMode !== 'off') rt.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight); // (the rays are marched through this)
+    const rtMode = this.rtMode(), rays = this.sunRaysOn(); if (rtMode !== 'off' || rays) rt.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight); // (the ray tracing and the sun rays both read this)
     this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const rp = new RenderPass(this.scene, this.camera), rpRender = rp.render.bind(rp);
+    rp.render = (r, wb, rb, ...rest) => { this.sceneTarget = rb; return rpRender(r, wb, rb, ...rest); }; // (the composer swaps its two targets, so remember which one holds this frame's depth)
+    this.composer.addPass(rp);
     this.rtPass = rtMode !== 'off' ? new RayTracePass(this, rtMode, q) : null; if (this.rtPass) this.composer.addPass(this.rtPass);
+    this.raysPass = rays ? new SunRaysPass(this, q) : null; if (this.raysPass) this.composer.addPass(this.raysPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.35, 0.55, 0.92); this.bloom.enabled = q !== 'low'; this.bloomFor(this.bloomNight || 0); // (right away: a menu rebuild while paused mustn't show the default glare)
     // bloom input is capped so a single scorching highlight (sun glint, a lamp in your face) can't flood the screen
     { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\ttexel.rgb *= min( 1.0, 3.5 / max( luminance( texel.rgb ), 1e-4 ) );'); hp.needsUpdate = true; }
@@ -187,6 +191,7 @@ class Game {
     this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade);
     this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight);
   }
+  sunRaysOn() { const v = this.settings.sunrays || 'auto'; return v === 'auto' ? this.settings.quality !== 'low' : v === 'on'; }
   // ray tracing: 'off' | 'refl' (reflections) | 'full' (reflections + ambient occlusion); auto = full on a desktop at High/Ultra
   rtMode() {
     const v = this.settings.raytrace || 'auto'; if (v !== 'auto') return v;
@@ -207,7 +212,7 @@ class Game {
     if (key === 'season' && this.season) this.season.apply();
     if ((key === 'all' || key === 'time') && this.state !== 'menu' && this.state !== 'intro' && this.state !== 'boot') this.env.setTimeMode(s.time);
     if (key === 'touch') { this.applyTouchMode(); this.hud && this.hud.resize(); }
-    if (key === 'raytrace' || (key === 'touch' && (this.settings.raytrace || 'auto') === 'auto')) this.buildComposer();
+    if (key === 'raytrace' || key === 'sunrays' || (key === 'touch' && (this.settings.raytrace || 'auto') === 'auto')) this.buildComposer();
     if (key === 'all' || key === 'volume' || key === 'music') this.audio.setVolume(s.volume, s.music);
     if (key === 'showFps') this.hud.fpsEl.textContent = '';
   }
