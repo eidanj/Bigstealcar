@@ -65,7 +65,7 @@ void main() {
 // ---------- reflections, traced at full resolution, then composited with the AO ----------
 const RT_FRAG = COMMON + `
 uniform sampler2D tColor, tAO; uniform samplerCube tProbe; uniform float uProbe; uniform vec2 uAOTexel; uniform float uAO, uSSR, uMaxDist; uniform mat4 uCamWorld;
-uniform vec4 uIceA[8]; uniform vec4 uIceB[8]; uniform int uIceN;
+uniform vec4 uIceA[12]; uniform vec4 uIceB[12]; uniform int uIceN;
 void main() {
   vec4 base = texture2D( tColor, vUv ); vec3 col = base.rgb;
   float d = texture2D( tDepth, vUv ).x;
@@ -81,7 +81,7 @@ void main() {
   // black ice: a sheet of glass on the road
   if ( uIceN > 0 ) { vec3 Nw = mat3( uCamWorld ) * N;
     if ( Nw.y > 0.85 ) { vec3 Wp = ( uCamWorld * vec4( P, 1.0 ) ).xyz;
-      for ( int i = 0; i < 8; i++ ) { if ( i >= uIceN ) break; vec2 q = Wp.xz - uIceA[i].xy;
+      for ( int i = 0; i < 12; i++ ) { if ( i >= uIceN ) break; vec2 q = Wp.xz - uIceA[i].xy;
         float u = dot( q, uIceA[i].zw ) / uIceB[i].x, v = dot( q, vec2( -uIceA[i].w, uIceA[i].z ) ) / uIceB[i].y;
         refl = max( refl, ( 1.0 - smoothstep( 0.6, 1.0, length( vec2( u, v ) ) ) ) * 0.5 ); } } }
   if ( refl > 0.02 && uSSR > 0.0 ) {
@@ -133,7 +133,7 @@ export class RayTracePass extends Pass {
       this.aoMat = new THREE.ShaderMaterial({ uniforms: { ...common(), uRadius: { value: 1.1 } }, vertexShader: VERT, fragmentShader: AO_FRAG, depthTest: false, depthWrite: false });
       this.aoQuad = new FullScreenQuad(this.aoMat);
     }
-    const iceA = [], iceB = []; for (let i = 0; i < 8; i++) { iceA.push(new THREE.Vector4()); iceB.push(new THREE.Vector4()); }
+    const iceA = [], iceB = []; for (let i = 0; i < 12; i++) { iceA.push(new THREE.Vector4()); iceB.push(new THREE.Vector4()); }
     this.mat = new THREE.ShaderMaterial({
       defines: { STEPS: steps, ...(this.ao ? { USE_AO: '' } : {}) },
       uniforms: { ...common(), tColor: { value: null }, tAO: { value: null }, uAOTexel: { value: new THREE.Vector2() }, uAO: { value: 0.85 }, uSSR: { value: 1 }, uMaxDist: { value: 90 },
@@ -146,11 +146,11 @@ export class RayTracePass extends Pass {
     this.mat.uniforms.uTexel.value.set(1 / w, 1 / h);
     if (this.ao) { const aw = Math.max(1, Math.ceil(w / 2)), ah = Math.max(1, Math.ceil(h / 2)); this.aoRT.setSize(aw, ah); this.aoMat.uniforms.uTexel.value.set(1 / w, 1 / h); this.mat.uniforms.uAOTexel.value.set(1 / aw, 1 / ah); }
   }
-  // the 8 ice patches nearest the camera
+  // the 12 ice patches nearest the camera
   iceUniforms(U) {
     const S = this.g.season; if (!S || !S.on || !S.ice || !S.ice.length) { U.uIceN.value = 0; return; }
     const c = this.g.camera.position; const near = S.ice.map((p) => [(p.x - c.x) ** 2 + (p.z - c.z) ** 2, p]).sort((a, b) => a[0] - b[0]);
-    let n = 0; for (const [d2, p] of near) { if (n >= 8 || d2 > 220 * 220) break; U.uIceA.value[n].set(p.x, p.z, p.ux, p.uz); U.uIceB.value[n].set(p.a, p.b, 0, 0); n++; }
+    let n = 0; for (const [d2, p] of near) { if (n >= 12 || d2 > 220 * 220) break; U.uIceA.value[n].set(p.x, p.z, p.ux, p.uz); U.uIceB.value[n].set(p.a, p.b, 0, 0); n++; }
     U.uIceN.value = n;
   }
   render(renderer, writeBuffer, readBuffer) {

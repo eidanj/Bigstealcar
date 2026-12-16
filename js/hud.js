@@ -7,6 +7,12 @@ const AUTOPILOT_NAMES = { chill: 'CHILL', normal: 'NORMAL', taxi: 'NY TAXI' };
 const { HALF, RW, LIMIT, P, NB, SLAB } = CITY;
 const EXT = 960; // map extent (m): covers the beach out west and the port down south
 const BASEK = 0.904; // the minimap's old px per metre (zoom is relative to it)
+// a little wrapped present (r = half its width), drawn at the origin
+function giftIcon(x, r) {
+  x.fillStyle = '#d62828'; x.strokeStyle = '#111'; x.lineWidth = 1.5; x.beginPath(); x.rect(-r, -r * 0.7, r * 2, r * 1.7); x.fill(); x.stroke();
+  x.fillStyle = '#ffd23f'; x.fillRect(-r * 0.22, -r * 0.7, r * 0.44, r * 1.7); x.fillRect(-r, r * 0.02, r * 2, r * 0.36);
+  x.strokeStyle = '#ffd23f'; x.lineWidth = Math.max(1.5, r * 0.28); x.beginPath(); x.ellipse(-r * 0.38, -r * 0.95, r * 0.36, r * 0.24, -0.5, 0, 7); x.stroke(); x.beginPath(); x.ellipse(r * 0.38, -r * 0.95, r * 0.36, r * 0.24, 0.5, 0, 7); x.stroke();
+}
 
 export function fmt(s) { // GTA-style colour codes: ~y~ yellow, ~g~ green, ~r~ red, ~b~ blue, ~o~ orange, ~w~ white; [F] key caps
   let out = '', open = false;
@@ -218,6 +224,7 @@ export class HUD {
     for (const s of g.world.specials.spray || []) blip(s.x, s.z, icon('#7bdff2', 'S', 6), false);
     for (const s of g.world.specials.mods || []) blip(s.x, s.z, icon('#ff8c1a', 'C', 6), false);
     if (g.season && g.season.on && g.season.treePos) blip(g.season.treePos[0], g.season.treePos[1], icon('#2a9d4b', '★', 6), false);
+    if (g.season && g.season.on) for (const p of g.season.presents) blip(p.x, p.z, (cx2, edge) => giftIcon(cx2, edge ? 4.5 : 6)); // (held on the edge: an arrow to the nearest gifts)
     if (g.world.specials.police) blip(g.world.specials.police.x, g.world.specials.police.z, icon('#4361ee', 'P', 6), false);
     for (const st of g.world.specials.stores || []) blip(st.x, st.z, icon('#ff8c42', 'A', 6), false);
     if (g.world.specials.dealer) blip(...g.world.specials.dealer.icon, icon('#ffd60a', '$', 6), false);
@@ -300,6 +307,7 @@ export class HUD {
     for (const s2 of g.world.specials.spray || []) ic(s2.x, s2.z, '#7bdff2', 'S');
     for (const s2 of g.world.specials.mods || []) ic(s2.x, s2.z, '#ff8c1a', 'C');
     if (g.season && g.season.on && g.season.treePos) ic(g.season.treePos[0], g.season.treePos[1], '#2a9d4b', '★');
+    if (g.season && g.season.on) for (const p of g.season.presents) { const [px, py] = M(p.x, p.z); x.save(); x.translate(px, py); giftIcon(x, 7); x.restore(); }
     if (g.world.specials.police) ic(g.world.specials.police.x, g.world.specials.police.z, '#4361ee', 'P');
     for (const st of g.world.specials.stores || []) ic(st.x, st.z, '#ff8c42', 'A');
     if (g.world.specials.dealer) { const [dx, dz] = g.world.specials.dealer.icon; ic(dx, dz, '#ffd60a', '$', 9); const [px, py] = M(dx, dz); x.fillStyle = '#fff'; x.font = '600 12px Oswald, Arial'; x.textAlign = 'center'; x.fillText('Big Deal Autos', px, py + 20); }

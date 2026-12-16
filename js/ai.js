@@ -114,6 +114,10 @@ export class TrafficDriver {
       const st = W.lightState(this.b[0], this.b[1], this.axis);
       if (st === 'r' || (st === 'y' && dStop > 10)) { target = Math.min(target, Math.sqrt(Math.max(0, dStop - 1.5) * 2 * 4.2)); this.redT = 0.5; }
     }
+    // black ice on the road ahead: ease off (anyone not running for their life)
+    { const sea = g.season; if (sea && sea.on && !(this.panicT > 0) && !this.fleeing) { const L = 8 + Math.max(0, v) * 1.6; let ice = false;
+      for (const f of [0, 0.5, 1]) if (sea.iceAt(x + car.fwd.x * L * f, z + car.fwd.z * L * f)) { ice = true; break; }
+      if (ice) target = Math.min(target, 9); } }
     if (this.capV != null) target = Math.min(target, this.capV); // (autopilot: junction traffic, the destination coming up)
     // anything in our way?
     let ahead = 1e9, blocker = null; const look = Math.max(30, Math.abs(v) * 2.8);

@@ -272,14 +272,17 @@ export class Season {
     const g = this.g, W = g.world; let seed = 1234567; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const geo = new THREE.BufferGeometry(); const pos = [], uv = [], idx = [];
     const tried = new Set();
-    for (let tries = 0; tries < 600 && this.ice.length < 34; tries++) {
+    for (let tries = 0; tries < 2400 && this.ice.length < 95; tries++) {
       const b = W.blocks[Math.floor(rnd() * W.blocks.length)]; if (!b) continue;
       const [k, l] = W.nearestNode(b.cx - 44, b.cz - 44); if (!W.nodeOK(k, l)) continue; const nb = W.neighbors(k, l); if (!nb.length) continue;
       const [k2, l2] = nb[Math.floor(rnd() * nb.length)]; const key = Math.min(k, k2) + ',' + Math.min(l, l2) + ',' + (k === k2 ? 'v' : 'h'); if (tried.has(key)) continue; tried.add(key);
       const [ax, az] = W.nodePos(k, l), [bx, bz] = W.nodePos(k2, l2); const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 60) continue;
-      const ux = dx / L, uz = dz / L, nx = uz, nz = -ux; const t = 0.3 + rnd() * 0.4, side = rnd() < 0.5 ? -1 : 1, off = side * (1 + rnd() * 4.5);
+      const ux = dx / L, uz = dz / L, nx = uz, nz = -ux;
+      // long sheets down one side of the road, and now and then one right across it
+      const sheet = rnd() < 0.18, len = Math.min(L - 24, sheet ? 26 + rnd() * 22 : 16 + rnd() * 24), wid = sheet ? 16 + rnd() * 3 : 6 + rnd() * 6;
+      const t = (len / 2 + 11 + rnd() * Math.max(0, L - len - 22)) / L, side = rnd() < 0.5 ? -1 : 1, off = sheet ? (rnd() - 0.5) * 2 : side * (0.5 + rnd() * 4.5);
       const cx = ax + dx * t + nx * off, cz = az + dz * t + nz * off; if (W.ground(cx, cz) > 0.05 || W.insideBuilding(cx, cz, 1)) continue;
-      const len = 8 + rnd() * 12, wid = 4 + rnd() * 4.5; const y = W.ground(cx, cz) + 0.018;
+      const y = W.ground(cx, cz) + 0.018;
       const p = { x: cx, z: cz, ux, uz, a: len / 2, b: wid / 2 }; this.ice.push(p);
       const i0 = pos.length / 3; for (const [s, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(cx + ux * s * len / 2 + nx * q * wid / 2, y, cz + uz * s * len / 2 + nz * q * wid / 2); uv.push((s + 1) / 2, (q + 1) / 2); }
       idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3); // (counter-clockwise from above: faces up)
