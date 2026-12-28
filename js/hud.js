@@ -227,6 +227,7 @@ export class HUD {
     if (g.season && g.season.on) for (const p of g.season.presents) blip(p.x, p.z, (cx2, edge) => giftIcon(cx2, edge ? 4.5 : 6)); // (held on the edge: an arrow to the nearest gifts)
     if (g.world.specials.police) blip(g.world.specials.police.x, g.world.specials.police.z, icon('#4361ee', 'P', 6), false);
     for (const st of g.world.specials.stores || []) blip(st.x, st.z, icon('#ff8c42', 'A', 6), false);
+    for (const st of g.world.specials.gas || []) blip(st.x, st.z, icon('#e63946', '$', 6), false);
     if (g.world.specials.dealer) blip(...g.world.specials.dealer.icon, icon('#ffd60a', '$', 6), false);
     if (g.dealer.personal && g.cars.includes(g.dealer.personal) && g.dealer.personal !== g.playerCar) blip(g.dealer.personal.pos.x, g.dealer.personal.pos.z, dot('#38d39f', 4.5));
     if (g.police.unit && g.cars.includes(g.police.unit) && g.police.unit !== g.playerCar) blip(g.police.unit.pos.x, g.police.unit.pos.z, dot('#4ea8ff', 4.5));
@@ -310,6 +311,7 @@ export class HUD {
     if (g.season && g.season.on) for (const p of g.season.presents) { const [px, py] = M(p.x, p.z); x.save(); x.translate(px, py); giftIcon(x, 7); x.restore(); }
     if (g.world.specials.police) ic(g.world.specials.police.x, g.world.specials.police.z, '#4361ee', 'P');
     for (const st of g.world.specials.stores || []) ic(st.x, st.z, '#ff8c42', 'A');
+    for (const st of g.world.specials.gas || []) ic(st.x, st.z, '#e63946', '$');
     if (g.world.specials.dealer) { const [dx, dz] = g.world.specials.dealer.icon; ic(dx, dz, '#ffd60a', '$', 9); const [px, py] = M(dx, dz); x.fillStyle = '#fff'; x.font = '600 12px Oswald, Arial'; x.textAlign = 'center'; x.fillText('Big Deal Autos', px, py + 20); }
     if (g.world.specials.police) { const [px, py] = M(g.world.specials.police.x, g.world.specials.police.z); x.fillStyle = '#fff'; x.font = '600 12px Oswald, Arial'; x.textAlign = 'center'; x.fillText(g.police.s.joined ? 'Police (front desk)' : 'Police · join the force', px, py + 20); }
     for (const b of g.police.blips) ic(b.x, b.z, '#ff3b3b', '!', 8);

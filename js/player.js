@@ -46,6 +46,8 @@ export class Player {
     ch.animate(dt);
     // people knocking into us
     g.peds.carHits(ch);
+    // gas station till: rob it (needs a gun)
+    if (g.gas && g.gas.footPrompt(ch, input)) { this.hurtT += dt; return; }
     // gun store counter
     const st = g.world.interiorAt(ch.pos.x, ch.pos.z);
     if (st && st.counter && Math.hypot(ch.pos.x - st.counter[0], ch.pos.z - st.counter[1]) < 2.6) {

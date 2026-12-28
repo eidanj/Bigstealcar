@@ -35,6 +35,7 @@ import { Heli } from './heli.js';
 import { Phone } from './phone.js';
 import { Season } from './season.js';
 import { RayTracePass, patchGloss } from './raytrace.js';
+import { GasStations } from './gas.js';
 import { SunRaysPass } from './sunrays.js';
 import { warmSoftBody, setCarTypes } from './softbody.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
@@ -106,6 +107,8 @@ class Game {
     { const dl = this.world.specials.dealer; if (dl) { const c = new Character(this, { skin: 0xf1c27d, hair: 0x3b2a1a, shirt: 0xf2f2f2, sleeve: 0x22252b, pants: 0x22252b, shoes: 0x111111 }, dl.clerk[0], dl.clerk[1], Math.PI); c.store = dl; this.npcs.push(c); } }
     { const hs = this.world.specials.hospital; if (hs && hs.desk) { const c = new Character(this, { skin: 0xc68642, hair: 0x1b1b1b, shirt: 0xf2f4f7, sleeve: 0xf2f4f7, pants: 0x1d3557, shoes: 0x111111 }, hs.desk[0] + 2.2, hs.desk[1] + 0.4, Math.PI); c.store = hs; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
+    for (const st of this.world.specials.gas || []) { const c = new Character(this, { ...randomLook(), shirt: parseInt(st.color.slice(1), 16), sleeve: parseInt(st.color.slice(1), 16), coat: null, hat: 'cap', hatCol: parseInt(st.color.slice(1), 16), pack: false }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; st.clerkCh = c; this.npcs.push(c); }
+    this.gas = new GasStations(this);
     for (const st of this.world.specials.markets || []) { const c = new Character(this, { skin: 0xe0ac69, hair: 0x1b1b1b, shirt: 0xc1121f, sleeve: 0xc1121f, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.storeLight = new THREE.PointLight(0xfff0d8, 0, 20, 1.4); this.scene.add(this.storeLight);
     // player + a starter car
@@ -503,7 +506,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.gas && this.gas.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI

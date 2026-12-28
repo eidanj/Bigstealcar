@@ -35,6 +35,8 @@ export class Peds {
       const ci = Math.floor(Math.random() * n), cj = (ci + 1) % n; const [ax, az] = this.corner(b, ci), [bx, bz] = this.corner(b, cj); const u = Math.random();
       const x = ax + (bx - ax) * u, z = az + (bz - az) * u; const d = Math.hypot(x - f.x, z - f.z);
       if (d < minD || d > maxD) continue; if (g.inView(x, z, 2) && d < 110) continue;
+      const crim = Math.random() < 0.045; // muggers and car thieves
+      if (crim) { const c = this.spawnCriminal(x, z); if (c) { c.brain = { ring: b, target: cj, dir: 1, mode: 'walk', speed: R.range(1.2, 1.55), wait: 0 }; return c; } }
       const naughty = Math.random() < 1 / 60; // the odd troublemaker: fights back, takes potshots at cruisers
       const cold = !!(g.season && g.season.on); const look = naughty ? { ...randomLook(cold), shirt: R.pick([0x1d1f24, 0x2b0f12, 0x24301f]), sleeve: 0x16181c, pants: 0x14161a, hair: 0x111111, coat: null, hat: Math.random() < 0.5 ? 'beanie' : null, hatCol: 0x111111 } : randomLook(cold);
       const ch = new Character(g, look, x, z, 0); if (ch.slot == null) { ch.dispose(); return null; }
@@ -47,6 +49,13 @@ export class Peds {
   adopt(ch, panic = 4) { // a car-jacked driver becomes a pedestrian
     const b = this.nearestRing(ch.pos.x, ch.pos.z); ch.state = 'walk'; ch.visible = true; ch.scale = 1; ch.pos.y = this.game.world.ground(ch.pos.x, ch.pos.z);
     ch.brain = { ring: b, target: 0, dir: 1, mode: 'return', speed: R.range(1.2, 1.6), wait: 0 }; ch.panic = panic; ch.health = 60; ch.cop = false; this.list.push(ch); return ch;
+  }
+  // a crook: dark clothes, usually a beanie, carries a gun, picks fights, mugs people, steals cars, robs gas stations
+  spawnCriminal(x, z) {
+    const g = this.game; const L = randomLook(!!(g.season && g.season.on));
+    const look = { ...L, shirt: R.pick([0x1d1f24, 0x2b0f12, 0x24301f, 0x3a3a3a, 0x14213d]), sleeve: 0x16181c, pants: R.pick([0x14161a, 0x22223b, 0x31477a]), hat: Math.random() < 0.6 ? 'beanie' : L.hat, hatCol: 0x111111, coat: Math.random() < 0.4 ? 0x1b1b1e : null, old: false, stoop: 0 };
+    const ch = new Character(g, look, x, z, 0); if (ch.slot == null) { ch.dispose(); return null; }
+    ch.brain = { ring: this.nearestRing(x, z), target: 0, dir: 1, mode: 'return', speed: R.range(1.2, 1.5), wait: 0 }; ch.health = 85; ch.naughty = true; ch.criminal = true; this.list.push(ch); return ch;
   }
   nearestRing(x, z) { let best = null, bd = 1e9; for (const r of this.game.world.rings) for (const [px, pz] of r.pts) { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; best = r; } } return best; }
   remove(ch) { const i = this.list.indexOf(ch); if (i >= 0) this.list.splice(i, 1); ch.gun = null; ch.dispose(); }
@@ -139,6 +148,18 @@ export class Peds {
   troublemaker(ch, dt) {
     const g = this.game, W = g.world, B = ch.brain, pc = g.player.char; const wish = _w.set(0, 0, 0);
     ch.aimPose = false;
+    if ((B.mode === 'walk' || B.mode === 'return') && ch.criminal && g.state === 'play') { // a crook looking for an easy mark
+      B.crimeT = (B.crimeT ?? 6 + Math.random() * 10) - dt;
+      if (B.crimeT <= 0) { B.crimeT = 2;
+        const copNear = g.cars.some((c) => c.role === 'police' && !c.dead && Math.hypot(c.pos.x - ch.pos.x, c.pos.z - ch.pos.z) < 55) || this.cops.some((c) => Math.hypot(c.pos.x - ch.pos.x, c.pos.z - ch.pos.z) < 40);
+        if (!copNear) {
+          const car = g.cars.find((c) => c.role === 'traffic' && c.driverChar && c.ai && !c.ai.rage && c.speed < 0.6 && Math.hypot(c.pos.x - ch.pos.x, c.pos.z - ch.pos.z) < 14);
+          if (car && Math.random() < 0.3) { B.mode = 'jack'; B.car = car; B.t = 0; return true; }
+          const v = this.list.find((o) => o !== ch && !o.naughty && o.state === 'walk' && o.brain && o.brain.mode === 'walk' && Math.hypot(o.pos.x - ch.pos.x, o.pos.z - ch.pos.z) < 7);
+          if (v && Math.random() < 0.08) { B.mode = 'mug'; B.victim = v; B.t = 0; B.hits = 0; return true; }
+        }
+      }
+    }
     if (B.mode === 'walk' || B.mode === 'return') {
       B.scanT = (B.scanT || 0) - dt; ch.ambushCD = Math.max(0, (ch.ambushCD || 0) - dt);
       if (B.scanT <= 0 && ch.ambushCD <= 0 && g.state === 'play') {
@@ -161,6 +182,29 @@ export class Peds {
       if (dp < 1.5 && B.punchCD <= 0) { ch.punchDur = 0.34; ch.punchT = 0.34; ch.punchArm = 1 - (ch.punchArm || 0); B.punchCD = 0.75 + Math.random() * 0.45; B.hitPending = true; g.audio.swing(false); }
       if (B.hitPending && ch.punchT < 0.34 * 0.55) { B.hitPending = false; if (dp < 1.7) { g.player.hurt(7, 'punch'); pc.vel.x += dpx / dp * 2.2; pc.vel.z += dpz / dp * 2.2; g.audio.punchHit(true, false); g.rig.shake(0.08); } }
       this.copsNotice(ch, dt);
+    } else if (B.mode === 'goto') { // walking somewhere on purpose (a gas station door, the till)
+      const [tx, tz] = B.goto; const dx = tx - ch.pos.x, dz = tz - ch.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.5) { wish.set(dx / d * 1.5, 0, dz / d * 1.5); if (W.blocked(ch.pos.x + wish.x * 0.6, ch.pos.z + wish.z * 0.6, 0.3)) wish.set(-wish.z, 0, wish.x); ch.faceToward(wish.x, wish.z, dt, 8); }
+    } else if (B.mode === 'holdup') { // gun on the clerk
+      const v = B.aimAt; gun(); if (v) { const dx = v.pos.x - ch.pos.x, dz = v.pos.z - ch.pos.z; ch.faceToward(dx, dz, dt, 10); } ch.aimPose = true; ch.aimPitch = 0; ch.twoHand = false;
+    } else if (B.mode === 'mug') { // roughs someone up for their wallet, then legs it
+      const v = B.victim; B.t += dt; if (!v || !this.list.includes(v) || v.state !== 'walk' || B.t > 12) { B.mode = 'flee'; B.t = 0; return true; }
+      const dx = v.pos.x - ch.pos.x, dz = v.pos.z - ch.pos.z, d = Math.hypot(dx, dz) || 1; ch.faceToward(dx, dz, dt, 10);
+      if (d > 1.2) wish.set(dx / d * 3.2, 0, dz / d * 3.2); else { v.brain.mode = 'surrender'; v.panic = 0; }
+      B.punchCD = (B.punchCD ?? 0.4) - dt;
+      if (d < 1.6 && B.punchCD <= 0) { ch.punchDur = 0.34; ch.punchT = 0.34; ch.punchArm = 1 - (ch.punchArm || 0); B.punchCD = 0.8; B.hits++; if (Math.hypot(g.focus.x - ch.pos.x, g.focus.z - ch.pos.z) < 45) { g.audio.swing(false); g.audio.punchHit(false, false); }
+        if (B.hits >= 2) { if (v.knock) v.knock(_v.set(dx / d * 3, 2.2, dz / d * 3), 0.6); v.brain.mode = 'return'; v.panic = 4; B.mode = 'flee'; B.t = 0; if (Math.hypot(g.focus.x - ch.pos.x, g.focus.z - ch.pos.z) < 60) g.hud.help('A ~r~mugger~w~ just knocked someone down and took their wallet.', 2.5); } }
+    } else if (B.mode === 'jack') { // steals a car stopped at the lights
+      const car = B.car; B.t += dt; if (!car || !g.cars.includes(car) || !car.driverChar || car.speed > 3 || B.t > 10 || car === g.playerCar) { B.mode = 'return'; return false; }
+      const door = _v.copy(car.pos).addScaledVector(car.left, car.ex + 0.5); const dx = door.x - ch.pos.x, dz = door.z - ch.pos.z, d = Math.hypot(dx, dz) || 1;
+      if (d > 0.7) { wish.set(dx / d * 4.6, 0, dz / d * 4.6); ch.faceToward(wish.x, wish.z, dt, 12); }
+      else { // out you get
+        const drv = car.driverChar; car.driverChar = null; drv.state = 'walk'; drv.scale = 1; drv.pos.copy(door).addScaledVector(car.left, 0.8); drv.pos.y = W.ground(drv.pos.x, drv.pos.z); this.adopt(drv, 6);
+        const i = this.list.indexOf(ch); if (i >= 0) this.list.splice(i, 1); ch.brain = null; ch.seatIn(car); car.driverChar = ch; car.ai.setMood && car.ai.setMood('aggressive'); car.ai.flee(); car.stolenBy = ch; car.hazard = false;
+        g.audio.stealAlarm && Math.random() < 0.5 && g.audio.stealAlarm(car.pos);
+        if (Math.hypot(g.focus.x - car.pos.x, g.focus.z - car.pos.z) < 80) g.hud.help('Somebody just ~r~carjacked~w~ a driver at the lights!', 2.5);
+        return true;
+      }
     } else if (B.mode === 'carfight') { // you took their car: they run at it, bang on the window and try to drag you out
       B.t = (B.t || 0) + dt; const car = B.car;
       if (!car || car !== g.playerCar) { if (!g.playerCar && pc.state === 'walk' && dp < 25 && g.state === 'play') { B.mode = 'fight'; return true; } B.mode = 'return'; return false; }

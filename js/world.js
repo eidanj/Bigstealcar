@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, CITY_MAP, HOODS, LANDMARKS, DISTRICTS, CAR_TYPES } from './config.js';
 import { LostAngels } from './lostangels.js';
+import { GasWorld } from './gas.js';
 import { buildMetro } from './train.js';
 import { rng, clamp } from './util.js';
 import * as TX from './textures.js';
@@ -568,7 +569,7 @@ export class World {
     this.metro = buildMetro(this, R); // the elevated Metro loop and its stations
     this.buildCoast(R);
     this.buildRooms(R);
-    this.finishMeshes();
+    this.finishMeshes(); this.finishGas();
     await step(0.8, 'Building ramps');
     this.props.finish();
   }
@@ -725,6 +726,7 @@ export class World {
     for (const c of LM.spray) mark(c, 'spray'); for (const c of LM.mods || []) mark(c, 'mods'); for (const c of LM.store) mark(c, 'store'); for (const c of LM.market) mark(c, 'market');
     mark(LM.police, 'police'); mark(LM.hospital, 'hospital'); mark(LM.dealer, 'dealer'); mark(LM.tower, 'tower');
     at(LM.megaPark).mega = true; at(LM.rampPark).ramp = true; { const t = at(LM.tower); this.towerPos = [t.cx, t.cz]; }
+    this.pickGasBlocks(R); // gas stations on a few ordinary blocks, well spread out
     this.linkRings();
   }
 
@@ -784,6 +786,7 @@ export class World {
     if (b.special === 'store') rects = this.placeStore(b);
     if (b.special === 'dealer') rects = this.placeDealer(b);
     if (b.special === 'market') rects = this.placeMarket(b, rects);
+    if (b.special === 'gas') rects = this.placeGas(b, rects);
     for (const r of rects) this.subdivide(b, r, R, 0);
   }
 
@@ -1118,7 +1121,7 @@ export class World {
     (this.specials.stores || (this.specials.stores = [])).push({ x: gx, z: z0 - 2, door: [gx, z0], x0: ix0, x1: ix1, z0: iz0, z1: iz1, roofY: h, counter: [gx, cz0 - 0.9], clerk: [gx, cz1 + 1.0], light: [gx, h - 0.7, (z0 + z1) / 2] });
     const L = LOT; return [[cx - L, cz - L, x0 - 1, cz + L], [x1 + 1, cz - L, cx + L, cz + L], [x0 - 1, z1 + 1, x1 + 1, cz + L]];
   }
-  interiorAt(x, z) { if (x > ROOM_X) return this.roomAt(x, z); for (const s of [...(this.specials.stores || []), ...(this.specials.markets || [])]) if (x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.4 && z < s.z1 + 0.2) return s; return null; }
+  interiorAt(x, z) { if (x > ROOM_X) return this.roomAt(x, z); for (const s of [...(this.specials.stores || []), ...(this.specials.markets || []), ...(this.specials.gas || [])]) if (x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.4 && z < s.z1 + 0.2) return s; return null; }
   inDealer(x, z) { const d = this.specials.dealer; return !!d && x > d.x0 && x < d.x1 && z > d.z0 - 0.3 && z < d.z1; }
 
   placeCivic(b, rects, kind) {
@@ -1377,5 +1380,5 @@ export class World {
 }
 
 export { GB };
-Object.assign(World.prototype, LostAngels);
+Object.assign(World.prototype, LostAngels, GasWorld);
 void RoundedBoxGeometry; void mergeGeometries; void SW;
