@@ -150,6 +150,26 @@ export class Peds {
       if (dp < 1.5 && B.punchCD <= 0) { ch.punchDur = 0.34; ch.punchT = 0.34; ch.punchArm = 1 - (ch.punchArm || 0); B.punchCD = 0.75 + Math.random() * 0.45; B.hitPending = true; g.audio.swing(false); }
       if (B.hitPending && ch.punchT < 0.34 * 0.55) { B.hitPending = false; if (dp < 1.7) { g.player.hurt(7, 'punch'); pc.vel.x += dpx / dp * 2.2; pc.vel.z += dpz / dp * 2.2; g.audio.punchHit(true, false); g.rig.shake(0.08); } }
       this.copsNotice(ch, dt);
+    } else if (B.mode === 'carfight') { // you took their car: they run at it, bang on the window and try to drag you out
+      B.t = (B.t || 0) + dt; const car = B.car;
+      if (!car || car !== g.playerCar) { if (!g.playerCar && pc.state === 'walk' && dp < 25 && g.state === 'play') { B.mode = 'fight'; return true; } B.mode = 'return'; return false; }
+      const dx = car.pos.x - ch.pos.x, dz = car.pos.z - ch.pos.z, d = Math.hypot(dx, dz) || 1;
+      if (car.speed > 4.5 || d > 6) { // chasing it down the street, then giving up
+        if (B.t > 9 || d > 30) { B.mode = 'return'; ch.panic = 0; return false; }
+        wish.set(dx / d * 5.6, 0, dz / d * 5.6); ch.faceToward(dx, dz, dt, 12); B.yank = 0;
+      } else {
+        const door = _v.copy(car.pos).addScaledVector(car.left, car.ex + 0.55); const ex = door.x - ch.pos.x, ez = door.z - ch.pos.z, de = Math.hypot(ex, ez) || 1;
+        if (de > 0.6) wish.set(ex / de * 4.2, 0, ez / de * 4.2); ch.faceToward(dx, dz, dt, 12);
+        B.punchCD = (B.punchCD ?? 0.2) - dt;
+        if (de < 1.4) {
+          if (B.punchCD <= 0) { ch.punchDur = 0.34; ch.punchT = 0.34; ch.punchArm = 1 - (ch.punchArm || 0); B.punchCD = 0.55 + Math.random() * 0.3; g.audio.thud && g.audio.thud(car.pos, 0.5); }
+          B.yank = (B.yank || 0) + dt;
+          if (B.yank > 1.7 && car.speed < 2.5) { // got the door open: out you come
+            g.exitCar(true); g.player.hurt(6, 'punch'); g.hud.help('They ~r~dragged you out~w~ of the car. Fight back or run!', 3); B.mode = 'fight'; B.punchCD = 0.6; return true;
+          }
+        }
+      }
+      this.copsNotice(ch, dt);
     } else if (B.mode === 'shootback') { // you shot at them: they shoot back from cover distance
       B.t = (B.t || 0) + dt; const target = g.playerCar ? g.playerCar.pos : pc.pos;
       const dx = target.x - ch.pos.x, dz = target.z - ch.pos.z, d = Math.hypot(dx, dz);

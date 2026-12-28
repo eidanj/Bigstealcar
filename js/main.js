@@ -16,7 +16,7 @@ import { Vehicle, collideCars } from './vehicle.js';
 import { HumanRenderer, Character } from './humans.js';
 import { Peds, randomLook } from './peds.js';
 import { Player } from './player.js';
-import { TrafficDriver, PoliceDriver, Population, AutopilotDriver, AUTOPILOT_MODES } from './ai.js';
+import { TrafficDriver, PoliceDriver, Population, AutopilotDriver, AUTOPILOT_MODES, MOODS, pickMood } from './ai.js';
 import { Wanted, Missions, Pickups, Stunts } from './gameplay.js';
 import { Effects } from './effects.js';
 import { HUD } from './hud.js';
@@ -281,7 +281,7 @@ class Game {
   // ======================= spawning =======================
   spawnTraffic(sp, forced) {
     const type = forced || pickWeighted(TRAFFIC_MIX); const car = new Vehicle(this, type, R.pick(PAINT), sp.x, sp.z, sp.yaw);
-    car.role = 'traffic'; car.driver = 'ai'; car.ai = new TrafficDriver(this, car, sp.a, sp.b, sp.li); car.vel.copy(car.fwd).multiplyScalar(7);
+    car.role = 'traffic'; car.driver = 'ai'; car.ai = new TrafficDriver(this, car, sp.a, sp.b, sp.li).setMood(pickMood()); car.vel.copy(car.fwd).multiplyScalar(7);
     const ch = new Character(this, randomLook(), sp.x, sp.z, sp.yaw); if (ch.slot != null) { ch.seatIn(car); car.driverChar = ch; } else ch.dispose();
     this.cars.push(car); return car;
   }
@@ -312,9 +312,12 @@ class Game {
     if (car.driverChar) { // car-jack: the driver gets pulled out and runs off
       const ch = car.driverChar; car.driverChar = null;
       ch.state = 'walk'; ch.scale = 1; ch.pos.copy(car.pos).addScaledVector(car.left, car.ex + 1.1); ch.pos.y = this.world.ground(ch.pos.x, ch.pos.z); ch.yaw = Math.atan2(car.left.x, car.left.z);
-      if (wasPolice) { ch.cop = true; ch.car = null; ch.brain = { mode: 'chase', speed: 4.9 }; this.peds.cops.push(ch); } else this.peds.adopt(ch, 5);
+      const mood = car.ai && car.ai.mood ? MOODS[car.ai.mood] : MOODS.calm;
+      if (wasPolice) { ch.cop = true; ch.car = null; ch.brain = { mode: 'chase', speed: 4.9 }; this.peds.cops.push(ch); }
+      else if (ch.criminal || Math.random() < (mood.fight || 0)) { var fighter = true; this.peds.adopt(ch, 0); ch.naughty = true; ch.health = 75; ch.brain.mode = 'carfight'; ch.brain.car = car; ch.brain.t = 0; ch.panic = 0; if (ch.criminal && Math.random() < 0.6) { ch.brain.mode = 'shootback'; ch.brain.t = 0; } } // (some people don't let go of their car that easily)
+      else this.peds.adopt(ch, 5);
       if (wasPolice) this.wanted.crime(70, 'You stole a ~b~police car~w~!', { direct: true, type: 'copcar' });
-      else this.wanted.crime(32, 'Car jacked in front of the ~b~police~w~!', { type: 'carjack', victim: ch, x: car.pos.x, z: car.pos.z });
+      else this.wanted.crime(32, 'Car jacked in front of the ~b~police~w~!', { type: 'carjack', victim: fighter ? null : ch, x: car.pos.x, z: car.pos.z }); // (a fighter's busy fighting, not phoning it in)
     } else if (car !== this.lastCar && !car.owned) {
       const alarm = !wasPolice && Math.random() < 0.35; if (alarm) this.audio.stealAlarm(car.pos);
       if (wasPolice) this.wanted.crime(50, 'You stole a ~b~police car~w~!', { type: 'copcar', x: car.pos.x, z: car.pos.z });
@@ -327,6 +330,12 @@ class Game {
     this.rig.setMode('car'); this.rig.yaw = Math.atan2(car.fwd.x, car.fwd.z); this.hud.vehicle(car.type.name); this.hud.prompt(''); this.audio.door();
     document.body.classList.add('driving'); this.releaseTouches();
     if (this.tutorial === 1) { this.tutorial = 2; this.tutT = 1.5; }
+  }
+  // a road-raging driver stops, gets out and comes for you
+  fightOutOf(car) {
+    const ch = car.driverChar; if (!ch) return; car.driverChar = null; car.ai = null; car.driver = null; car.role = 'parked'; car.ctrl.throttle = 0; car.ctrl.brake = 1; car.hazard = true;
+    ch.state = 'walk'; ch.scale = 1; ch.pos.copy(car.pos).addScaledVector(car.left, car.ex + 1.1); ch.pos.y = this.world.ground(ch.pos.x, ch.pos.z);
+    this.peds.adopt(ch, 0); ch.naughty = true; ch.health = 80; ch.brain.mode = 'fight'; ch.panic = 0; this.audio.doorSlam && this.audio.doorSlam(car.pos);
   }
   exitCar(silent) {
     const car = this.playerCar; if (!car) return; if (this.autopilot) this.stopAutopilot(); const ch = this.player.char; const sp = car.speed; car.signal = null;
@@ -382,6 +391,7 @@ class Game {
         if (victim.role === 'police') this.wanted.crime(vn > 4 ? 40 : 15, 'Ramming the ~b~police~w~? Bold move.', { direct: true, type: 'rampolice', victim });
         else this.wanted.crime(vn > 5 ? 9 : 4, this.wanted.stars === 0 ? 'Reckless driving right in front of a ~b~cop~w~!' : null, { type: 'reckless', victim, x: p.x, z: p.z });
         if (victim.ai && victim.ai.honkT !== undefined) { victim.ai.honkT = 1; this.audio.honk(victim.pos, 0.8); }
+        if (victim.ai && victim.ai.onHitByPlayer) victim.ai.onHitByPlayer(vn);
       }
     }
   }

@@ -52,13 +52,51 @@ function speedCtl(car, target) {
 }
 
 // ---------------- traffic ----------------
+// every driver has a temperament: how fast, how close, what they do at a yellow, whether they lean on the horn
+export const MOODS = {
+  calm: { w: 44, cruise: 1, gap: 0, turnV: 7.5, brakeA: 5.5, honk: 1, rage: 0.04, fight: 0.1 },
+  careful: { w: 18, cruise: 0.8, gap: 4, turnV: 6, brakeA: 4.5, honk: 0.15, rage: 0, fight: 0.02, stopYellow: true },
+  anxious: { w: 15, cruise: 0.9, gap: 2.5, turnV: 6.5, brakeA: 6, honk: 0.4, rage: 0.01, fight: 0, greenDelay: 1.3, jumpy: true },
+  aggressive: { w: 16, cruise: 1.3, gap: -1.6, turnV: 9, brakeA: 7.5, honk: 3, rage: 0.3, fight: 0.45, runYellow: true, runRed: 0.18, overtake: true },
+  drunk: { w: 7, cruise: 1.05, gap: -1, turnV: 8.5, brakeA: 3.6, honk: 1.6, rage: 0.2, fight: 0.3, runRed: 0.4, weave: true },
+};
+export function pickMood() { let t = 0; for (const k in MOODS) t += MOODS[k].w; let r = Math.random() * t; for (const k in MOODS) { r -= MOODS[k].w; if (r <= 0) return k; } return 'calm'; }
+
 // a wreck or an abandoned car sitting in the road (not a parked car at the curb, not someone waiting at a light)
 const wreck = (o) => o.dead || o.burnt || (!o.driver && o.role !== 'parked' && o.role !== 'player');
 export class TrafficDriver {
   constructor(game, car, a, b, li) {
     this.game = game; this.car = car; this.path = new Path(); this.cruise = R.range(10.5, 15.5) * (car.type.cls === 'Sports' ? 1.15 : 1);
     this.stuckT = 0; this.reverseT = 0; this.blockedT = 0; this.honkT = 0; this.lostT = 0; this.angry = 0;
+    this.mood = 'calm'; this.M = MOODS.calm; this.t = Math.random() * 100;
     this.begin(a, b, li);
+  }
+  setMood(m) {
+    this.mood = m; this.M = MOODS[m] || MOODS.calm; this.cruise *= this.M.cruise; if (this.M.cruise > 1) this.cruise = Math.min(this.cruise, 21);
+    this.brakeA = this.M.brakeA; this.phase = Math.random() * 10;
+    return this;
+  }
+  // the player just smashed into us: most shrug it off, the odd hothead loses it
+  onHitByPlayer(vn) {
+    if (this.rage || this.fleeing || this.busted || this.car.dead) return;
+    const p = (this.M.rage || 0) * (vn > 6 ? 1 : 0.55); if (Math.random() >= p) return;
+    this.rage = { t: 26 + Math.random() * 16, honkT: 0 }; const g = this.game;
+    if (Math.hypot(this.car.pos.x - g.focus.x, this.car.pos.z - g.focus.z) < 90) g.hud.help(this.mood === 'drunk' ? 'That driver is ~r~drunk~w~ and now very, very ~r~angry~w~.' : 'You picked the wrong driver. ~r~Road rage!', 3);
+  }
+  // road rage: chase the player down and ram them; if they're on foot, pull over and get out swinging
+  rageUpdate(dt) {
+    const car = this.car, g = this.game, c = car.ctrl, R0 = this.rage; R0.t -= dt; R0.honkT -= dt;
+    const tgt = g.playerCar || g.player.char; const tp = tgt.pos, tv = tgt.vel || new THREE.Vector3();
+    const dx = tp.x - car.pos.x, dz = tp.z - car.pos.z, d = Math.hypot(dx, dz);
+    if (R0.t <= 0 || car.health < 260 || d > 170 || g.state !== 'play') { this.rage = null; this.reroute(); if (car.health < 400) this.flee(); return; }
+    if (R0.honkT <= 0) { R0.honkT = 0.6 + Math.random() * 1.2; g.audio.honk(car.pos, 0.9); }
+    car.hazard = (R0.t * 3 | 0) % 2 === 0; car.signal = null;
+    if (!g.playerCar && d < 11 && car.driverChar && Math.abs(car.vFwd) < 2.5) { this.rage = null; g.fightOutOf && g.fightOutOf(car); return; }
+    const lead = Math.min(1.2, d / 25); const px = tp.x + tv.x * lead, pz = tp.z + tv.z * lead;
+    c.steer = pursue(car, px, pz);
+    if (this.reverseT > 0) { this.reverseT -= dt; c.throttle = 0; c.brake = 1; c.noReverse = false; c.steer = -this.revSteer; return; }
+    if (Math.abs(car.vFwd) < 0.6) { this.stuckT += dt; if (this.stuckT > 1.6) { this.stuckT = 0; this.reverseT = 1.1; this.revSteer = c.steer; } } else this.stuckT = 0;
+    speedCtl(car, g.playerCar ? Math.min(24, 8 + d * 0.9) : Math.min(14, d * 0.9));
   }
   begin(a, b, li) {
     this.a = a; this.b = b; this.li = li;
@@ -94,13 +132,17 @@ export class TrafficDriver {
       if ((car.speed < 0.4 && this.pullT > 1) || this.pullT > 8) { this.pullOver = false; this.busted = true; }
       return;
     }
-    const v = car.vFwd; const x = car.pos.x, z = car.pos.z;
+    if (this.rage) return this.rageUpdate(dt);
+    const v = car.vFwd; const x = car.pos.x, z = car.pos.z; const M = this.M; this.t += dt;
     // keep a couple of roads queued
     if (this.path.pts.length - this.path.seg < 4) this.extend();
     const [tx, tz] = this.path.track(x, z, 5 + Math.abs(v) * 0.55);
     if (this.path.lat > 14) { this.lostT += dt; if (this.lostT > 1.5) { this.reroute(); this.lostT = 0; } } else this.lostT = 0;
     let target = this.cruise * (car.type.cls === 'Van' ? 0.85 : car.type.cls === 'Truck' ? 0.72 : 1);
-    if (this.path.flags[this.path.seg + 1] || this.path.flags[this.path.seg + 2]) target = Math.min(target, 7.5);
+    if (this.path.flags[this.path.seg + 1] || this.path.flags[this.path.seg + 2]) target = Math.min(target, M.turnV);
+    if (M.weave) target *= 0.82 + 0.3 * (0.5 + 0.5 * Math.sin(this.t * 0.17 + this.phase)); // (drunk: can't hold a speed)
+    if (M.jumpy) { this.tapT = (this.tapT ?? 8 + Math.random() * 14) - dt; if (this.tapT < 0) { target = Math.min(target, Math.max(0, v) * 0.45); if (this.tapT < -0.55) this.tapT = 9 + Math.random() * 16; } } // (anxious: dabs the brakes at nothing)
+    if (this.goT > 0) { this.goT -= dt; target = 0; }
     // spooked by gunfire: floor it and ignore the lights for a while
     if (this.panicT > 0) { this.panicT -= dt; target = this.cruise * (this.fleeing ? 2.1 : 1.75); if (Math.random() < dt * 0.6) g.audio.honk(car.pos, 0.6);
       // running from the cops: flat out on the straights, but brake for corners rather than barrel-rolling through them
@@ -112,7 +154,11 @@ export class TrafficDriver {
     const dStop = this.path.remainingTo(this.path.stopIdx, x, z);
     if (dStop > -1 && dStop < 45 && !(this.panicT > 0)) {
       const st = W.lightState(this.b[0], this.b[1], this.axis);
-      if (st === 'r' || (st === 'y' && dStop > 10)) { target = Math.min(target, Math.sqrt(Math.max(0, dStop - 1.5) * 2 * 4.2)); this.redT = 0.5; }
+      // what this driver does with this particular light: decided once per junction
+      const jk = this.b[0] * 100 + this.b[1]; if (this.lightKey !== jk) { this.lightKey = jk; this.runIt = Math.random() < (M.runRed || 0); }
+      const stop = st === 'r' ? !this.runIt : st === 'y' ? (M.stopYellow ? dStop > 4 : M.runYellow ? false : dStop > 10) : false;
+      if (stop) { target = Math.min(target, Math.sqrt(Math.max(0, dStop - 1.5) * 2 * 4.2)); this.redT = 0.5; this.waitedRed = Math.abs(v) < 0.5 && dStop < 12; }
+      else if (this.waitedRed) { this.waitedRed = false; if (M.greenDelay && st === 'g') this.goT = M.greenDelay * (0.6 + Math.random() * 0.8); } // (anxious: a beat before going on green)
     }
     // black ice on the road ahead: ease off (anyone not running for their life)
     { const sea = g.season; if (sea && sea.on && !(this.panicT > 0) && !this.fleeing) { const L = 8 + Math.max(0, v) * 1.6; let ice = false;
@@ -136,11 +182,17 @@ export class TrafficDriver {
     if (this.carAhead && this.carAhead.gap < ahead) { ahead = this.carAhead.gap; blocker = this.carAhead.o; } // (autopilot: a car on our planned line)
     if (ahead < Math.max(40, look)) {
       const bv = blocker && blocker.vel ? Math.max(0, blocker.vel.x * car.fwd.x + blocker.vel.z * car.fwd.z) : 0;
-      target = Math.min(target, Math.max(0, (ahead - 2.5) * 0.85), bv + Math.sqrt(2 * (this.brakeA || 5.5) * Math.max(0, ahead - 3.5))); // (and never faster than we can stop in)
+      const gap = M.gap || 0;
+      target = Math.min(target, Math.max(0, (ahead - 2.5 - gap) * 0.85), bv + Math.sqrt(2 * (this.brakeA || 5.5) * Math.max(0, ahead - 3.5 - gap))); // (and never faster than we can stop in)
       if (target < 1 && Math.abs(v) < 1) this.blockedT += dt; else this.blockedT = Math.max(0, this.blockedT - dt);
-      if (blocker && (blocker === g.player.char || blocker === g.playerCar) && ahead < 6 && this.honkT <= 0) { this.honkT = 2.5 + Math.random() * 2; g.audio.honk(car.pos, 0.7); }
+      if (blocker && (blocker === g.player.char || blocker === g.playerCar) && ahead < 6 && this.honkT <= 0 && Math.random() < Math.min(1, M.honk)) { this.honkT = 2.5 + Math.random() * 2; g.audio.honk(car.pos, 0.7); }
+      else if (M.honk > 1 && blocker && blocker.vel && this.blockedT > 0.8 && this.honkT <= 0 && !(this.redT > 0)) { this.honkT = 1.6 + Math.random() * 2; g.audio.honk(car.pos, 0.75); } // (impatient: honks at whoever's in front)
+      // aggressive: swap lanes round a slow car
+      if (M.overtake && blocker && blocker.vel && ahead < 16 && bv < target - 2 && !(this.laneCD > 0)) this.tryLaneChange();
     } else this.blockedT = 0;
-    this.honkT -= dt;
+    this.honkT -= dt; this.laneCD = (this.laneCD || 0) - dt; if (this.redT > 0) this.redT -= dt;
+    if (M.honk > 1.5 && Math.random() < dt * 0.02) g.audio.honk(car.pos, 0.6); // (drunk: honks at nothing)
+    if (M.weave) this.weave = Math.sin(this.t * 0.55 + this.phase) * 1.05 + Math.sin(this.t * 1.7 + this.phase * 2) * 0.3; // (wanders across the lane)
     // stuck (pushed into a wall etc.) -> back up
     if (Math.abs(v) < 0.5) this.stuckLong = (this.stuckLong || 0) + dt; else this.stuckLong = 0;
     if (this.reverseT > 0) { this.reverseT -= dt; c.throttle = 0; c.brake = 1; c.noReverse = false; c.steer = -this.revSteer; return; }
@@ -150,8 +202,21 @@ export class TrafficDriver {
     if (lo) { const P = this.path, i = Math.min(P.seg, P.pts.length - 2); if (i >= 0) { const a = P.pts[i], b = P.pts[i + 1]; const ex = b[0] - a[0], ez = b[1] - a[1], el = Math.hypot(ex, ez); if (el > 0.5) { ox = ez / el; oz = -ex / el; } } }
     c.steer = pursue(car, tx + ox * lo, tz + oz * lo);
     speedCtl(car, target);
-    car.signal = this.upcomingTurn(x, z);
+    car.signal = this.sigT > 0 ? car.signal : this.upcomingTurn(x, z); if (this.sigT > 0) this.sigT -= dt;
     car.hazard = this.stuckLong > 8 || car.health < 250; if (this.fleeing) car.signal = null;
+  }
+  // move to the other lane going the same way, if nobody's in it beside us
+  tryLaneChange() {
+    this.laneCD = 3 + Math.random() * 3; const g = this.game, W = g.world, car = this.car; const nl = this.li ? 0 : 1;
+    const P = this.path, i = Math.min(P.seg, P.pts.length - 2); if (i < 0 || P.flags[i]) { this.laneCD = 0.8; return; }
+    const [x0, z0] = W.nodePos(...this.a), [x1, z1] = W.nodePos(...this.b); const rl = Math.hypot(x1 - x0, z1 - z0) || 1, dOff = CITY.LANES[nl] - CITY.LANES[this.li];
+    const side = (-(z1 - z0) / rl * dOff) * car.left.x + ((x1 - x0) / rl * dOff) * car.left.z; // (where the other lane is, in our own left/right)
+    for (const o of g.cars) { if (o === car) continue; const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; const f = dx * car.fwd.x + dz * car.fwd.z, l = dx * car.left.x + dz * car.left.z;
+      if (f > -10 && f < 14 && Math.abs(l - side) < 2.2) return; }
+    const along = ((car.pos.x - x0) * (x1 - x0) + (car.pos.z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2);
+    if (along < 0.06 || along > 0.78) { this.laneCD = 0.8; return; } // (not on top of a junction)
+    this.li = nl; const a = this.a, b = this.b; this.begin(a, b, nl); this.path.pts.unshift([car.pos.x + car.fwd.x * 6, car.pos.z + car.fwd.z * 6]); this.path.flags.unshift(0); this.path.stopIdx = 2;
+    car.signal = side > 0 ? 'L' : 'R'; this.sigT = 1.5;
   }
   // indicate ~40 m before a flagged turn run and keep it on through the corner
   upcomingTurn(x, z) {
