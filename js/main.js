@@ -36,6 +36,7 @@ import { Phone } from './phone.js';
 import { Season } from './season.js';
 import { RayTracePass, patchGloss } from './raytrace.js';
 import { GasStations } from './gas.js';
+import { Interiors } from './interiors.js';
 import { SunRaysPass } from './sunrays.js';
 import { warmSoftBody, setCarTypes } from './softbody.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
@@ -108,7 +109,7 @@ class Game {
     { const hs = this.world.specials.hospital; if (hs && hs.desk) { const c = new Character(this, { skin: 0xc68642, hair: 0x1b1b1b, shirt: 0xf2f4f7, sleeve: 0xf2f4f7, pants: 0x1d3557, shoes: 0x111111 }, hs.desk[0] + 2.2, hs.desk[1] + 0.4, Math.PI); c.store = hs; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
     for (const st of this.world.specials.gas || []) { const c = new Character(this, { ...randomLook(), shirt: parseInt(st.color.slice(1), 16), sleeve: parseInt(st.color.slice(1), 16), coat: null, hat: 'cap', hatCol: parseInt(st.color.slice(1), 16), pack: false }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; st.clerkCh = c; this.npcs.push(c); }
-    this.gas = new GasStations(this);
+    this.gas = new GasStations(this); this.interiors = new Interiors(this);
     for (const st of this.world.specials.markets || []) { const c = new Character(this, { skin: 0xe0ac69, hair: 0x1b1b1b, shirt: 0xc1121f, sleeve: 0xc1121f, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.storeLight = new THREE.PointLight(0xfff0d8, 0, 20, 1.4); this.scene.add(this.storeLight);
     // player + a starter car
@@ -451,13 +452,13 @@ class Game {
   // ---- going into a building through its door, and back out ----
   enterRoom(door) {
     if (this.indoor) return; if (this.wanted.stars > 0) { this.hud.help('The door is locked. Lose the ~r~cops~w~ first.', 2.5); this.audio.uiBack(); return; }
-    const room = this.world.roomFor(door.kind); if (!room) return; const ch = this.player.char;
+    const room = this.interiors ? this.interiors.roomFor(door) : this.world.roomFor(door.kind); if (!room) return; const ch = this.player.char; // (every door has its own room behind it)
     this.indoor = { door, room }; ch.pos.set(room.spawn[0], this.world.ground(room.spawn[0], room.spawn[1]), room.spawn[1]); ch.vel.set(0, 0, 0); ch.yaw = room.spawn[2];
     this.rig.yaw = room.spawn[2]; this.rig.pitch = 0.1; this.rig.blend = 1; this.setIndoorView(true);
     this.hud.areaEl.textContent = door.name; this.hud.areaT = 3; this.fade = 0;
   }
   leaveRoom(quiet = false) {
-    if (!this.indoor) return; const { door } = this.indoor; this.indoor = null; this.setIndoorView(false);
+    if (!this.indoor) return; const { door } = this.indoor; this.indoor = null; this.setIndoorView(false); if (this.interiors) this.interiors.clear();
     if (quiet) return; const ch = this.player.char; ch.pos.set(door.x + door.nx * 0.4, this.world.ground(door.x + door.nx * 0.4, door.z + door.nz * 0.4), door.z + door.nz * 0.4); ch.vel.set(0, 0, 0); ch.yaw = Math.atan2(door.nx, door.nz);
     this.rig.yaw = ch.yaw; this.rig.blend = 1; this.fade = 0;
   }
@@ -506,7 +507,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.gas && this.gas.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.gas && this.gas.update(dt); this.interiors && this.interiors.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI
@@ -569,7 +570,7 @@ class Game {
       if (d < 5 && !c.greeted) { c.greeted = true; c.wave = 1.2; } if (d > 12) c.greeted = false;
       c.animate(dt); this.humans.draw(c); if (c.store.light) { const sd = Math.hypot(this.focus.x - c.store.x, this.focus.z - c.store.z); if (sd < nsd) { nsd = sd; nearStore = c.store; } }
     }
-    if (this.indoor) { const r = this.indoor.room; this.storeLight.position.set(...r.light); this.storeLight.intensity = r.kind === 'mansion' || r.kind === 'studio' ? 90 : 40; this.storeLight.distance = r.kind === 'studio' ? 40 : 28; }
+    if (this.indoor) { const r = this.indoor.room; this.storeLight.position.set(...r.light); this.storeLight.intensity = r.kind === 'mansion' || r.kind === 'studio' ? 90 : r.unique ? 60 : 40; this.storeLight.distance = r.kind === 'studio' ? 40 : 28; }
     else if (nearStore && nearStore.light) { const big = nearStore === this.world.specials.dealer || nearStore.market; this.storeLight.position.set(...nearStore.light); this.storeLight.intensity = big ? 60 : 28; this.storeLight.distance = big ? 34 : 20; } else this.storeLight.intensity = 0;
     this.weapons.postDraw(); this.humans.commit(dt); this.wheels.commit();
     this.effects.update(dt);

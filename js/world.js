@@ -438,6 +438,12 @@ export class World {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const key = j * 1000 + i; let a = this.grid.get(key); if (!a) this.grid.set(key, a = []); a.push(c); }
     return c;
   }
+  removeCollider(c) {
+    c.dead = true; const bx = c.k !== 1; const x0 = bx ? c.x0 : c.x - c.r, x1 = bx ? c.x1 : c.x + c.r, z0 = bx ? c.z0 : c.z - c.r, z1 = bx ? c.z1 : c.z + c.r;
+    const i0 = Math.floor((x0 + G0) / CELL), i1 = Math.floor((x1 + G0) / CELL), j0 = Math.floor((z0 + G0) / CELL), j1 = Math.floor((z1 + G0) / CELL);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = this.grid.get(j * 1000 + i); if (!a) continue; const k = a.indexOf(c); if (k >= 0) a.splice(k, 1); }
+    const k = this.colliders.lastIndexOf(c); if (k >= 0) this.colliders.splice(k, 1);
+  }
   boxCollider(x0, x1, z0, z1, y0, y1, solid = true) { return this.addCollider({ k: 0, x0, x1, z0, z1, y0, y1, solid }); }
   circleCollider(x, z, r, y0, y1, prop = null, solid = false) { return this.addCollider({ k: 1, x, z, r, y0, y1, prop, solid }); }
   // anything solid a car would hit (buildings, trees, poles, walls) — used by AI feelers
