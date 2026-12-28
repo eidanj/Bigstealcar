@@ -282,7 +282,7 @@ class Game {
   spawnTraffic(sp, forced) {
     const type = forced || pickWeighted(TRAFFIC_MIX); const car = new Vehicle(this, type, R.pick(PAINT), sp.x, sp.z, sp.yaw);
     car.role = 'traffic'; car.driver = 'ai'; car.ai = new TrafficDriver(this, car, sp.a, sp.b, sp.li).setMood(pickMood()); car.vel.copy(car.fwd).multiplyScalar(7);
-    const ch = new Character(this, randomLook(), sp.x, sp.z, sp.yaw); if (ch.slot != null) { ch.seatIn(car); car.driverChar = ch; } else ch.dispose();
+    const ch = new Character(this, randomLook(!!(this.season && this.season.on)), sp.x, sp.z, sp.yaw); if (ch.slot != null) { ch.seatIn(car); car.driverChar = ch; } else ch.dispose();
     this.cars.push(car); return car;
   }
   spawnParked(slot, type, color) {

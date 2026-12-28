@@ -1,15 +1,26 @@
 // Big Steal Car — pedestrians walking sidewalk loops (they scatter from fast cars) and foot patrol officers.
 import * as THREE from 'three';
 import { CITY } from './config.js';
-import { Character, SKIN, HAIR, SHIRT, PANTS } from './humans.js';
+import { Character, SKIN, HAIR, SHIRT, PANTS, COAT, HAT } from './humans.js';
 import { R, clamp } from './util.js';
 
 // Pedestrians walk round sidewalk loops ("rings": one per block, two per block split by an avenue) and
 // cross the street where the world says two ring corners face each other across a crossing.
 const V3 = THREE.Vector3; const _w = new V3(), _v = new V3();
 
-export function randomLook() {
-  return { skin: R.pick(SKIN), hair: R.pick(HAIR), shirt: R.pick(SHIRT), pants: R.pick(PANTS), shoes: R.pick([0x222222, 0xf1f1f1, 0x6b4f3a, 0x3a3a3a]) };
+// everybody looks a bit different: build, height, hair, hats, beards, glasses, bags, coats (more of those in winter), age
+export function randomLook(cold = false) {
+  const old = Math.random() < 0.13; const L = { skin: R.pick(SKIN), hair: old ? R.pick([0xb0b0b0, 0xd9d9d9, 0x8c8c8c, 0xe8e8e8]) : R.pick(HAIR), shirt: R.pick(SHIRT), pants: R.pick(PANTS), shoes: R.pick([0x222222, 0xf1f1f1, 0x6b4f3a, 0x3a3a3a, 0x8b1e1e, 0x1d3557, 0xd4a373]) };
+  L.h = R.range(0.9, 1.1); L.w = Math.random() < 0.2 ? R.range(1.1, 1.3) : R.range(0.88, 1.08); L.belly = L.w > 1.12 ? R.range(1.1, 1.3) : 1;
+  const r = Math.random(); L.hairStyle = old && Math.random() < 0.35 ? 'bald' : r < 0.22 ? 'long' : r < 0.3 ? 'bald' : r < 0.33 ? 'mohawk' : 'short';
+  if (Math.random() < 0.3) L.sleeve = Math.random() < 0.5 ? L.skin : R.pick(SHIRT); // (t-shirts / a different-coloured sleeve)
+  if (Math.random() < (cold ? 0.4 : 0.1)) { L.hat = 'beanie'; L.hatCol = R.pick(HAT); } else if (Math.random() < 0.14) { L.hat = 'cap'; L.hatCol = R.pick(HAT); }
+  if (Math.random() < 0.16 && L.hairStyle !== 'long') { L.beard = true; L.beardCol = old ? 0xcfcfcf : L.hair; }
+  if (Math.random() < (old ? 0.5 : 0.15)) L.glasses = true;
+  if (!old && Math.random() < 0.17) { L.pack = true; L.packCol = R.pick([0x222222, 0x1d3557, 0x9d0208, 0x2a9d8f, 0x6c584c, 0xf4a261]); }
+  if (Math.random() < (cold ? 0.65 : 0.12)) L.coat = R.pick(COAT);
+  if (old) { L.old = true; L.stoop = R.range(0.12, 0.28); L.h *= 0.96; }
+  return L;
 }
 
 export class Peds {
@@ -25,9 +36,9 @@ export class Peds {
       const x = ax + (bx - ax) * u, z = az + (bz - az) * u; const d = Math.hypot(x - f.x, z - f.z);
       if (d < minD || d > maxD) continue; if (g.inView(x, z, 2) && d < 110) continue;
       const naughty = Math.random() < 1 / 60; // the odd troublemaker: fights back, takes potshots at cruisers
-      const look = naughty ? { ...randomLook(), shirt: R.pick([0x1d1f24, 0x2b0f12, 0x24301f]), sleeve: 0x16181c, pants: 0x14161a, hair: 0x111111 } : randomLook();
+      const cold = !!(g.season && g.season.on); const look = naughty ? { ...randomLook(cold), shirt: R.pick([0x1d1f24, 0x2b0f12, 0x24301f]), sleeve: 0x16181c, pants: 0x14161a, hair: 0x111111, coat: null, hat: Math.random() < 0.5 ? 'beanie' : null, hatCol: 0x111111 } : randomLook(cold);
       const ch = new Character(g, look, x, z, 0); if (ch.slot == null) { ch.dispose(); return null; }
-      ch.brain = { ring: b, target: cj, dir: 1, mode: 'walk', speed: R.range(1.15, 1.6), wait: 0 }; ch.health = naughty ? 80 : 60; ch.naughty = naughty;
+      ch.brain = { ring: b, target: cj, dir: 1, mode: 'walk', speed: look.old ? R.range(0.75, 1.05) : R.range(1.1, 1.65), wait: 0 }; ch.health = naughty ? 80 : 60; ch.naughty = naughty;
       if (Math.random() < 0.5) { ch.brain.dir = -1; ch.brain.target = ci; }
       this.list.push(ch); return ch;
     }

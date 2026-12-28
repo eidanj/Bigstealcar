@@ -7,15 +7,24 @@ import * as TX from './textures.js';
 const V3 = THREE.Vector3;
 const AX = new V3(1, 0, 0), AY = new V3(0, 1, 0), AZ = new V3(0, 0, 1);
 const _m = new THREE.Matrix4(), _root = new THREE.Matrix4(), _tor = new THREE.Matrix4(), _p = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new V3(), _s = new V3();
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); const _tmpM = new THREE.Matrix4(), _tmpS = new THREE.Matrix4();
 
-export const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0x6b4226, 0xd9a066];
-export const HAIR = [0x2b1b12, 0x0f0f0f, 0x5a3825, 0xc9a35b, 0x8a3b12, 0x3b3b3b, 0xb0b0b0];
-export const SHIRT = [0xe63946, 0x457b9d, 0xf1faee, 0x2a9d8f, 0xe9c46a, 0xf4a261, 0x8338ec, 0x3a86ff, 0xff006e, 0x6a994e, 0x222222, 0xadb5bd, 0xffbe0b];
-export const PANTS = [0x1d3557, 0x2b2d42, 0x495057, 0x6c584c, 0x14213d, 0x3d405b, 0x8d99ae, 0x283618];
+export const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0x6b4226, 0xd9a066, 0xa86b3c, 0x4a2c17, 0xf5d0b0, 0xbf8b5e];
+export const HAIR = [0x2b1b12, 0x0f0f0f, 0x5a3825, 0xc9a35b, 0x8a3b12, 0x3b3b3b, 0xb0b0b0, 0xe3d3a1, 0x6e2a14, 0x1c1410, 0x7a4a2a];
+export const SHIRT = [0xe63946, 0x457b9d, 0xf1faee, 0x2a9d8f, 0xe9c46a, 0xf4a261, 0x8338ec, 0x3a86ff, 0xff006e, 0x6a994e, 0x222222, 0xadb5bd, 0xffbe0b,
+  0x8d0801, 0x264653, 0xb5838d, 0x6d6875, 0xccd5ae, 0x9c6644, 0x003049, 0xfefae0, 0x7f5539, 0x5e548e, 0xd4a373];
+export const PANTS = [0x1d3557, 0x2b2d42, 0x495057, 0x6c584c, 0x14213d, 0x3d405b, 0x8d99ae, 0x283618, 0x31477a, 0x4a6fa5, 0x22223b, 0xc2b280, 0x5c4033, 0x0b0b0b];
+export const COAT = [0x1b1b1e, 0x3d2b1f, 0x5a1a1a, 0x22333b, 0x6b705c, 0x8a7356, 0x2f3e46, 0x4a4e69, 0x9a8c98, 0x7f1d1d, 0x14213d, 0xb08968];
+export const HAT = [0x111111, 0xb5121b, 0x1d3557, 0x2a9d8f, 0xe9c46a, 0xf1faee, 0x6a994e, 0x7b2cbf, 0x3a3a3a];
 
-const PARTS = ['head', 'hair', 'torso', 'arm', 'hand', 'leg', 'shoe'];
-const PER = { head: 1, hair: 1, torso: 1, arm: 2, hand: 2, leg: 2, shoe: 2 };
+const PARTS = ['head', 'hair', 'torso', 'arm', 'hand', 'leg', 'shoe', 'beanie', 'cap', 'longhair', 'beard', 'glasses', 'pack', 'coat'];
+const PER = { head: 1, hair: 1, torso: 1, arm: 2, hand: 2, leg: 2, shoe: 2, beanie: 1, cap: 1, longhair: 1, beard: 1, glasses: 1, pack: 1, coat: 1 };
+const OPT = { beanie: (L) => L.hat === 'beanie', cap: (L) => L.hat === 'cap', longhair: (L) => L.hairStyle === 'long', beard: (L) => !!L.beard, glasses: (L) => !!L.glasses, pack: (L) => !!L.pack, coat: (L) => L.coat != null };
+// a few boxes merged into one geometry (positions + normals)
+function merge(list) {
+  const pos = [], nor = []; for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return out;
+}
 
 export class HumanRenderer {
   constructor(scene, max = 90) {
@@ -25,13 +34,19 @@ export class HumanRenderer {
     const geo = {
       head: box(0.27, 0.29, 0.26, 0.05), hair: new THREE.BoxGeometry(0.29, 0.09, 0.28).translate(0, 0.13, -0.01),
       torso: box(0.46, 0.6, 0.26, 0.06), arm: hang(0.13, 0.58, 0.14), hand: box(0.11, 0.12, 0.12, 0.03), leg: hang(0.17, 0.82, 0.2), shoe: box(0.17, 0.1, 0.29, 0.03),
+      beanie: merge([box(0.305, 0.15, 0.295, 0.05).translate(0, 0.165, -0.005), box(0.31, 0.045, 0.3, 0.02).translate(0, 0.1, -0.005)]),
+      cap: merge([box(0.295, 0.09, 0.285, 0.04).translate(0, 0.16, -0.005), new THREE.BoxGeometry(0.25, 0.025, 0.13).translate(0, 0.125, 0.18)]),
+      longhair: box(0.3, 0.4, 0.08, 0.03).translate(0, -0.07, -0.135), beard: box(0.25, 0.12, 0.07, 0.03).translate(0, -0.11, 0.115),
+      glasses: merge([new THREE.BoxGeometry(0.26, 0.05, 0.02).translate(0, 0.035, 0.137), new THREE.BoxGeometry(0.02, 0.02, 0.2).translate(0.13, 0.04, 0.04), new THREE.BoxGeometry(0.02, 0.02, 0.2).translate(-0.13, 0.04, 0.04)]),
+      pack: box(0.34, 0.42, 0.16, 0.05).translate(0, 0.36, -0.2), coat: box(0.5, 0.86, 0.3, 0.06).translate(0, 0.19, 0),
     };
     // hair gets a back plate too
     const back = new THREE.BoxGeometry(0.29, 0.2, 0.06).translate(0, 0.04, -0.12);
     const hg = new THREE.BufferGeometry(); { const a = geo.hair.toNonIndexed(), b = back.toNonIndexed(); const pos = new Float32Array([...a.attributes.position.array, ...b.attributes.position.array]); const nor = new Float32Array([...a.attributes.normal.array, ...b.attributes.normal.array]); hg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); hg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); } geo.hair = hg;
     const std = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, ...o });
     const faceMat = std({ map: TX.face() }); const skin = std();
-    const mats = { head: [skin, skin, skin, skin, faceMat, skin], hair: std({ roughness: 0.9 }), torso: std({ roughness: 0.85 }), arm: std({ roughness: 0.85 }), hand: std(), leg: std({ roughness: 0.9 }), shoe: std({ roughness: 0.6 }) };
+    const mats = { head: [skin, skin, skin, skin, faceMat, skin], hair: std({ roughness: 0.9 }), torso: std({ roughness: 0.85 }), arm: std({ roughness: 0.85 }), hand: std(), leg: std({ roughness: 0.9 }), shoe: std({ roughness: 0.6 }),
+      beanie: std({ roughness: 0.95 }), cap: std({ roughness: 0.8 }), longhair: std({ roughness: 0.9 }), beard: std({ roughness: 0.95 }), glasses: std({ roughness: 0.3, metalness: 0.3 }), pack: std({ roughness: 0.8 }), coat: std({ roughness: 0.9 }) };
     this.mesh = {};
     for (const k of PARTS) {
       const im = new THREE.InstancedMesh(geo[k], mats[k], max * PER[k]); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
@@ -49,6 +64,8 @@ export class HumanRenderer {
     const set = (k, j, hex) => this.mesh[k].setColorAt(s * PER[k] + j, new THREE.Color(hex));
     set('head', 0, ch.look.skin); set('hair', 0, ch.look.hair); set('torso', 0, ch.look.shirt); set('arm', 0, ch.look.sleeve ?? ch.look.shirt); set('arm', 1, ch.look.sleeve ?? ch.look.shirt);
     set('hand', 0, ch.look.skin); set('hand', 1, ch.look.skin); set('leg', 0, ch.look.pants); set('leg', 1, ch.look.pants); set('shoe', 0, ch.look.shoes); set('shoe', 1, ch.look.shoes);
+    const L = ch.look; set('beanie', 0, L.hatCol ?? 0x222222); set('cap', 0, L.hatCol ?? 0x222222); set('longhair', 0, L.hair); set('beard', 0, L.beardCol ?? L.hair); set('glasses', 0, 0x151515); set('pack', 0, L.packCol ?? 0x333333);
+    if (L.coat != null) { set('coat', 0, L.coat); set('arm', 0, L.coat); set('arm', 1, L.coat); }
     for (const k of PARTS) this.mesh[k].instanceColor.needsUpdate = true;
     return true;
   }
@@ -58,18 +75,24 @@ export class HumanRenderer {
   draw(ch) {
     const s = ch.slot; if (s == null) return; const P = ch.pose;
     if (!ch.visible) { this.hide(s); return; }
-    const M = this.mesh; const sc = ch.scale || 1;
+    const M = this.mesh; const L = ch.look; const sc = (ch.scale || 1) * (L.h || 1), bw = L.w || 1;
     _root.compose(ch.drawPos, ch.drawQuat, _s.set(sc, sc, sc));
-    // torso
-    _q.setFromAxisAngle(AX, P.torso); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, 0.88 - P.crouch, 0); _tor.multiplyMatrices(_root, _p);
-    _m.copy(_tor).multiply(_p.makeTranslation(0, 0.31, 0)).multiply(_p.makeScale(1, 1, 1)); M.torso.setMatrixAt(s, _m);
+    // torso (a little wider or narrower per person, older people stoop)
+    _q.setFromAxisAngle(AX, P.torso + (L.stoop || 0)); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, 0.88 - P.crouch, 0); _tor.multiplyMatrices(_root, _p);
+    _m.copy(_tor).multiply(_p.makeTranslation(0, 0.31, 0)).multiply(_p.makeScale(bw, 1, bw * (L.belly || 1))); M.torso.setMatrixAt(s, L.coat != null ? ZERO : _m);
+    if (L.coat != null) { _m.copy(_tor).multiply(_p.makeScale(bw, 1, bw * (L.belly || 1))); M.coat.setMatrixAt(s, _m); } else M.coat.setMatrixAt(s, ZERO);
+    if (L.pack) { _m.copy(_tor).multiply(_p.makeScale(bw, 1, 1)).multiply(_p.makeTranslation(0, 0, -(bw * (L.belly || 1) - 1) * 0.13)); M.pack.setMatrixAt(s, _m); } else M.pack.setMatrixAt(s, ZERO);
     // head
-    _q.setFromAxisAngle(AY, P.head); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, 0.78, 0.0); _m.multiplyMatrices(_tor, _p); M.head.setMatrixAt(s, _m); M.hair.setMatrixAt(s, _m);
+    _q.setFromAxisAngle(AY, P.head); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, 0.78, 0.0); _m.multiplyMatrices(_tor, _p); M.head.setMatrixAt(s, _m);
+    if (L.hairStyle === 'bald' || L.hat === 'beanie') M.hair.setMatrixAt(s, ZERO);
+    else if (L.hairStyle === 'mohawk') { _tmpM.copy(_m).multiply(_p.makeScale(0.28, 1.5, 1.02)).multiply(_p.makeTranslation(0, -0.03, 0)); M.hair.setMatrixAt(s, _tmpM); }
+    else M.hair.setMatrixAt(s, _m);
+    for (const k in OPT) if (k !== 'pack' && k !== 'coat') M[k].setMatrixAt(s, OPT[k](L) ? _m : ZERO);
     // arms + hands
     for (let j = 0; j < 2; j++) {
       const side = j ? -1 : 1; const pitch = j ? P.armR : P.armL; const roll = (j ? P.armRs : P.armLs) * side;
       _q.setFromAxisAngle(AX, -pitch); _q2.setFromAxisAngle(AZ, roll); _q.multiply(_q2);
-      _p.makeRotationFromQuaternion(_q); _p.setPosition(side * 0.3, 0.57, 0); _m.multiplyMatrices(_tor, _p); M.arm.setMatrixAt(s * 2 + j, _m);
+      _p.makeRotationFromQuaternion(_q); _p.setPosition(side * (0.3 * bw + (L.coat != null ? 0.02 : 0)), 0.57, 0); _m.multiplyMatrices(_tor, _p); M.arm.setMatrixAt(s * 2 + j, _m);
       _m.multiply(_p.makeTranslation(0, -0.62, 0)); M.hand.setMatrixAt(s * 2 + j, _m);
       if (j === 1 && ch.handM) ch.handM.copy(_m);
     }
@@ -77,7 +100,7 @@ export class HumanRenderer {
     for (let j = 0; j < 2; j++) {
       const side = j ? -1 : 1; const pitch = j ? P.legR : P.legL; const knee = j ? P.kneeR : P.kneeL;
       _q.setFromAxisAngle(AX, -pitch); _q2.setFromAxisAngle(AZ, side * P.legSpread); _q.multiply(_q2);
-      _p.makeRotationFromQuaternion(_q); _p.setPosition(side * 0.11, 0.88 - P.crouch, 0); _m.multiplyMatrices(_root, _p); M.leg.setMatrixAt(s * 2 + j, _m);
+      _p.makeRotationFromQuaternion(_q); _p.setPosition(side * 0.11 * Math.min(1.2, bw), 0.88 - P.crouch, 0); _m.multiplyMatrices(_root, _p); if (bw > 1.08) _m.multiply(_tmpS.makeScale(1 + (bw - 1) * 0.6, 1, 1 + (bw - 1) * 0.6)); M.leg.setMatrixAt(s * 2 + j, _m);
       _q.setFromAxisAngle(AX, knee); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, -0.84, 0.05); _m.multiply(_p); M.shoe.setMatrixAt(s * 2 + j, _m);
     }
     // dizzy stars
