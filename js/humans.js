@@ -63,13 +63,16 @@ export class HumanRenderer {
   setCount(n) { this.count = n; for (const k of PARTS) this.mesh[k].count = n * PER[k]; this.stars.count = n * 3; }
   add(ch) {
     const s = this.slots.pop(); if (s === undefined) return false; ch.slot = s; if (s + 1 > this.count) this.setCount(s + 1);
+    this.paint(ch); return true;
+  }
+  paint(ch) { // (also used to re-dress someone already out on the street)
+    const s = ch.slot; if (s == null) return;
     const set = (k, j, hex) => this.mesh[k].setColorAt(s * PER[k] + j, new THREE.Color(hex));
     set('head', 0, ch.look.skin); set('hair', 0, ch.look.hair); set('torso', 0, ch.look.shirt); set('arm', 0, ch.look.sleeve ?? ch.look.shirt); set('arm', 1, ch.look.sleeve ?? ch.look.shirt);
     set('hand', 0, ch.look.skin); set('hand', 1, ch.look.skin); set('leg', 0, ch.look.pants); set('leg', 1, ch.look.pants); set('shoe', 0, ch.look.shoes); set('shoe', 1, ch.look.shoes);
     const L = ch.look; set('beanie', 0, L.hatCol ?? 0x222222); set('cap', 0, L.hatCol ?? 0x222222); set('longhair', 0, L.hair); set('beard', 0, L.beardCol ?? L.hair); set('glasses', 0, 0x151515); set('pack', 0, L.packCol ?? 0x333333); set('hardhat', 0, L.hatCol ?? 0xf2c200); set('vest', 0, L.vest || 0xd8ff1a);
     if (L.coat != null) { set('coat', 0, L.coat); set('arm', 0, L.coat); set('arm', 1, L.coat); }
     for (const k of PARTS) this.mesh[k].instanceColor.needsUpdate = true;
-    return true;
   }
   remove(ch) { if (ch.slot == null) return; this.hide(ch.slot); this.slots.push(ch.slot); this.slots.sort((a, b) => b - a); ch.slot = null; let top = this.count; while (top > 0 && this.slots.includes(top - 1)) top--; if (top !== this.count) this.setCount(top); }
   hide(s) { for (const k of PARTS) for (let j = 0; j < PER[k]; j++) this.mesh[k].setMatrixAt(s * PER[k] + j, ZERO); for (let j = 0; j < 3; j++) this.stars.setMatrixAt(s * 3 + j, ZERO); }
@@ -235,6 +238,8 @@ export class Character {
       };
       if (this.wave > 0) { this.wave -= dt; tgt.armR = 2.9; tgt.armRs = 0.3 + Math.sin(this.wave * 14) * 0.25; }
       if (this.phone) { tgt.armR = 2.75; tgt.armRs = 0.62; tgt.head = 0.2; tgt.armL = 0.15; } // phone to the ear
+      if (this.talk > 0 && sp < 0.5) { const k = this.talkPh = (this.talkPh || 0) + dt; tgt.armR = 0.42 + 0.42 * Math.max(0, Math.sin(k * 4.6)); tgt.armRs = 0.24; tgt.armL = 0.22 + 0.34 * Math.max(0, Math.sin(k * 3.7 + 1.3)); tgt.armLs = 0.16; tgt.head = 0.07 * Math.sin(k * 2.2); } // talking with their hands
+      else if (this.nod && sp < 0.5) { const k = this.talkPh = (this.talkPh || 0) + dt; tgt.head = 0.1 * Math.max(0, Math.sin(k * 2.6)); }
       if (this.shovel != null) { const k = this.shovel; tgt.armR = tgt.armL = 0.55 + k * 0.85; tgt.armRs = -0.45; tgt.armLs = -0.55; tgt.torso = 0.32 + k * 0.28; tgt.crouch = 0.06 + k * 0.08; tgt.head = 0.25; } // working a shovel
       if (this.surrender) { tgt.armR = tgt.armL = 3.0; tgt.armRs = tgt.armLs = 0.42; tgt.head = -0.1; } // hands up
       let rate = 14;

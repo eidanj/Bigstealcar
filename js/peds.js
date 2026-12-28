@@ -42,6 +42,7 @@ export class Peds {
       const ch = new Character(g, look, x, z, 0); if (ch.slot == null) { ch.dispose(); return null; }
       ch.brain = { ring: b, target: cj, dir: 1, mode: 'walk', speed: look.old ? R.range(0.75, 1.05) : R.range(1.1, 1.65), wait: 0 }; ch.health = naughty ? 80 : 60; ch.naughty = naughty;
       if (Math.random() < 0.5) { ch.brain.dir = -1; ch.brain.target = ci; }
+      if (!naughty && g.life) g.life.dress(ch, ch.brain); // (a jogger, a dog walker, someone on the phone)
       this.list.push(ch); return ch;
     }
     return null;
@@ -93,7 +94,7 @@ export class Peds {
 
   think(ch, dt) {
     const g = this.game, W = g.world, B = ch.brain;
-    ch.phone = B.mode === 'call'; ch.surrender = B.mode === 'surrender';
+    ch.phone = B.mode === 'call' || (B.talkT > 0 && B.mode === 'walk' && !(ch.panic > 0)); ch.surrender = B.mode === 'surrender';
     if (ch.state !== 'walk') { ch.aimPose = false; ch.physicsRagdoll(dt); if (ch.state === 'walk' && B.mode !== 'surrender') { if (ch.suspect) { B.mode = Math.random() < 0.6 ? 'surrender' : 'flee'; B.t = 0; ch.armed = false; ch.gun = null; } else { B.mode = 'return'; ch.panic = 2.5; } } ch.animate(dt); this.carHits(ch); return; }
     if (ch.punchT > 0) ch.punchT -= dt;
     if (B.mode === 'call' || B.mode === 'surrender') { // on the phone to the cops / hands up, waiting to be taken in
@@ -110,14 +111,16 @@ export class Peds {
       }
       ch.panic = 2.2; B.flee = [th.vz * sg + th.vx * 0.25, -th.vx * sg + th.vz * 0.25]; B.dive = th.t < 0.9;
     }
+    if ((B.mode === 'chat' || B.mode === 'browse') && !(ch.panic > 0) && g.life) { g.life.social(ch, dt); this.carHits(ch); return; } // stopped for a chat / a look in a window
     if (B.mode === 'work' && !(ch.panic > 0)) { g.machines.crewThink(ch, dt); this.carHits(ch); return; } // a roadworks crew member at their spot
     let wish = _w.set(0, 0, 0); let sp = B.speed;
     if (ch.panic > 0) {
-      ch.panic -= dt; sp = B.dive ? 6.4 : 5.2; if (ch.panic < 1.4) B.dive = false;
+      ch.panic -= dt; sp = B.dive ? 6.4 : 5.2; if (ch.panic < 1.4) B.dive = false; ch.talk = 0; ch.nod = false; if (B.mode === 'chat' || B.mode === 'browse') B.mode = 'walk';
       if (B.flee) wish.set(B.flee[0], 0, B.flee[1]);
       else { const [tx, tz] = this.corner(B.ring, (B.target | 0) % B.ring.pts.length); wish.set(tx - ch.pos.x, 0, tz - ch.pos.z); }
       if (ch.panic <= 0) { B.mode = B.work ? 'work' : 'return'; B.flee = null; ch.shovel = null; }
     } else if (B.mode === 'walk' || B.mode === 'return') {
+      if (B.mode === 'walk' && g.life && g.life.maybeSocial(ch, B, dt)) { ch.move(dt, wish); ch.animate(dt); this.carHits(ch); return; }
       const n = B.ring.pts.length;
       if (B.mode === 'return') { // head to the closest corner of our loop
         let bd = 1e9; for (let i = 0; i < n; i++) { const [x, z] = this.corner(B.ring, i); const d = Math.hypot(x - ch.pos.x, z - ch.pos.z); if (d < bd) { bd = d; B.target = i; } } B.mode = 'walk';

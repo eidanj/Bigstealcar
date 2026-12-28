@@ -148,7 +148,7 @@ export class TrafficDriver {
       // running from the cops: flat out on the straights, but brake for corners rather than barrel-rolling through them
       if (this.fleeing) { target = Math.min(target, this.top || 28); const cs = this.cornerV || 13, br = this.brakeA || 7; for (let i = this.path.seg + 1; i < this.path.pts.length - 1 && i <= this.path.seg + (this.top ? 8 : 3); i++) if (this.path.flags[i]) { target = Math.min(target, Math.sqrt(cs * cs + 2 * br * Math.max(0, this.path.remainingTo(i, x, z) - 4))); break; } } }
     // a siren coming up behind: slow down and move over
-    if (!this.fleeing) { this.yieldT = Math.max(0, (this.yieldT || 0) - dt); for (const o of g.cars) { if (!o.siren || o === car || !(o.role === 'police' || o === g.playerCar) || o.speed < 4) continue; const dx = o.pos.x - x, dz = o.pos.z - z; const f = dx * car.fwd.x + dz * car.fwd.z; if (f < -2 && f > -38 && Math.abs(dx * car.left.x + dz * car.left.z) < 5 && o.vel.dot(car.fwd) > 2) this.yieldT = 2.2; }
+    if (!this.fleeing) { this.yieldT = Math.max(0, (this.yieldT || 0) - dt); for (const o of g.cars) { if (!o.siren || o === car || !(o.role === 'police' || o === g.playerCar || o.ems) || o.speed < 4) continue; const dx = o.pos.x - x, dz = o.pos.z - z; const f = dx * car.fwd.x + dz * car.fwd.z; if (f < -2 && f > -38 && Math.abs(dx * car.left.x + dz * car.left.z) < 5 && o.vel.dot(car.fwd) > 2) this.yieldT = 2.2; }
       if (this.yieldT > 0) target = Math.min(target, 3.5); }
     // traffic light at the stop line of the current road
     const dStop = this.path.remainingTo(this.path.stopIdx, x, z);
