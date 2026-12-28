@@ -37,6 +37,7 @@ import { Season } from './season.js';
 import { RayTracePass, patchGloss } from './raytrace.js';
 import { GasStations } from './gas.js';
 import { Interiors } from './interiors.js';
+import { Machines } from './machines.js';
 import { SunRaysPass } from './sunrays.js';
 import { warmSoftBody, setCarTypes } from './softbody.js';
 // one constructor for anything with an engine: helicopters get their own class (usable with \`new\`)
@@ -109,7 +110,7 @@ class Game {
     { const hs = this.world.specials.hospital; if (hs && hs.desk) { const c = new Character(this, { skin: 0xc68642, hair: 0x1b1b1b, shirt: 0xf2f4f7, sleeve: 0xf2f4f7, pants: 0x1d3557, shoes: 0x111111 }, hs.desk[0] + 2.2, hs.desk[1] + 0.4, Math.PI); c.store = hs; this.npcs.push(c); } }
     { const ps = this.world.specials.police; if (ps && ps.desk) { const c = new Character(this, { skin: 0x8d5524, hair: 0x101830, shirt: 0x1b2a4a, sleeve: 0x1b2a4a, pants: 0x121a2e, shoes: 0x111111 }, ps.desk[0] + 2.3, ps.desk[1] + 0.4, Math.PI); c.store = ps; this.npcs.push(c); } }
     for (const st of this.world.specials.gas || []) { const c = new Character(this, { ...randomLook(), shirt: parseInt(st.color.slice(1), 16), sleeve: parseInt(st.color.slice(1), 16), coat: null, hat: 'cap', hatCol: parseInt(st.color.slice(1), 16), pack: false }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; st.clerkCh = c; this.npcs.push(c); }
-    this.gas = new GasStations(this); this.interiors = new Interiors(this);
+    this.gas = new GasStations(this); this.interiors = new Interiors(this); this.machines = new Machines(this);
     for (const st of this.world.specials.markets || []) { const c = new Character(this, { skin: 0xe0ac69, hair: 0x1b1b1b, shirt: 0xc1121f, sleeve: 0xc1121f, pants: 0x2b2d42, shoes: 0x222222 }, st.clerk[0], st.clerk[1], Math.PI); c.store = st; this.npcs.push(c); }
     this.storeLight = new THREE.PointLight(0xfff0d8, 0, 20, 1.4); this.scene.add(this.storeLight);
     // player + a starter car
@@ -323,7 +324,8 @@ class Game {
       if (wasPolice) this.wanted.crime(70, 'You stole a ~b~police car~w~!', { direct: true, type: 'copcar' });
       else this.wanted.crime(32, 'Car jacked in front of the ~b~police~w~!', { type: 'carjack', victim: fighter ? null : ch, x: car.pos.x, z: car.pos.z }); // (a fighter's busy fighting, not phoning it in)
     } else if (car !== this.lastCar && !car.owned) {
-      const alarm = !wasPolice && Math.random() < 0.35; if (alarm) this.audio.stealAlarm(car.pos);
+      if (car.machine) this.machines.stolen(car); // (the roadworks crew aren't happy)
+      const alarm = !wasPolice && !car.machine && Math.random() < 0.35; if (alarm) this.audio.stealAlarm(car.pos);
       if (wasPolice) this.wanted.crime(50, 'You stole a ~b~police car~w~!', { type: 'copcar', x: car.pos.x, z: car.pos.z });
       else this.wanted.crime(14, 'The ~b~police~w~ saw you steal that car.', { type: alarm ? 'carjack' : 'theft', x: car.pos.x, z: car.pos.z });
     }
@@ -507,7 +509,7 @@ class Game {
     const g = this; const inp = this.input; const play = this.state === 'play';
     this.t += dt; this.lockControls = Math.max(0, this.lockControls - dt);
     if (play) this.controls(dt);
-    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.gas && this.gas.update(dt); this.interiors && this.interiors.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
+    this.weapons.update(dt, play ? inp : null); this.explosives.update(dt); this.destruct.update(dt); this.gas && this.gas.update(dt); this.interiors && this.interiors.update(dt); this.machines && this.machines.update(dt); this.debris.update(dt); this.carMods.update(dt); this.metro.update(dt); this.medic.update(dt); this.phone.update(dt); this.season.update(dt);
     if (play) { /* fallthrough */ }
     else if (this.playerCar) { const c = this.playerCar.ctrl; c.throttle = 0; c.brake = 0.5; c.handbrake = false; }
     // AI

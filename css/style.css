@@ -467,6 +467,8 @@ body.armed:not(.heli) #touch .hfire { left: auto; right: calc(var(--sr) + var(--
 #touch .wmsl { right: calc(var(--sr) + var(--u) * 0.2); bottom: calc(var(--sb) + var(--u) * 3.15); background: rgba(255,140,26,0.5); }
 body.cw-minigun:not(.heli):not(.train) #touch .wgun, body.cw-laser:not(.heli):not(.train) #touch .wlaser, body.cw-missiles:not(.heli):not(.train) #touch .wmsl { display: flex; }
 body.cw:not(.heli) #touch .hfire { display: none !important; }
+#touch .wwork { right: calc(var(--sr) + var(--u) * 1.55); bottom: calc(var(--sb) + var(--u) * 2.8); background: rgba(242,183,5,0.55); color: #111; }
+body.mach:not(.heli):not(.train) #touch .wwork { display: flex; }
 body.cwsel-minigun #touch .wgun, body.cwsel-laser #touch .wlaser, body.cwsel-missiles #touch .wmsl { box-shadow: 0 0 0 3px #fff inset; }
 
 /* riding the metro as a passenger: just GET OFF (plus the top buttons) */

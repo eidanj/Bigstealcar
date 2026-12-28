@@ -17,9 +17,9 @@ export const PANTS = [0x1d3557, 0x2b2d42, 0x495057, 0x6c584c, 0x14213d, 0x3d405b
 export const COAT = [0x1b1b1e, 0x3d2b1f, 0x5a1a1a, 0x22333b, 0x6b705c, 0x8a7356, 0x2f3e46, 0x4a4e69, 0x9a8c98, 0x7f1d1d, 0x14213d, 0xb08968];
 export const HAT = [0x111111, 0xb5121b, 0x1d3557, 0x2a9d8f, 0xe9c46a, 0xf1faee, 0x6a994e, 0x7b2cbf, 0x3a3a3a];
 
-const PARTS = ['head', 'hair', 'torso', 'arm', 'hand', 'leg', 'shoe', 'beanie', 'cap', 'longhair', 'beard', 'glasses', 'pack', 'coat'];
-const PER = { head: 1, hair: 1, torso: 1, arm: 2, hand: 2, leg: 2, shoe: 2, beanie: 1, cap: 1, longhair: 1, beard: 1, glasses: 1, pack: 1, coat: 1 };
-const OPT = { beanie: (L) => L.hat === 'beanie', cap: (L) => L.hat === 'cap', longhair: (L) => L.hairStyle === 'long', beard: (L) => !!L.beard, glasses: (L) => !!L.glasses, pack: (L) => !!L.pack, coat: (L) => L.coat != null };
+const PARTS = ['head', 'hair', 'torso', 'arm', 'hand', 'leg', 'shoe', 'beanie', 'cap', 'longhair', 'beard', 'glasses', 'pack', 'coat', 'hardhat', 'vest'];
+const PER = { head: 1, hair: 1, torso: 1, arm: 2, hand: 2, leg: 2, shoe: 2, beanie: 1, cap: 1, longhair: 1, beard: 1, glasses: 1, pack: 1, coat: 1, hardhat: 1, vest: 1 };
+const OPT = { beanie: (L) => L.hat === 'beanie', cap: (L) => L.hat === 'cap', longhair: (L) => L.hairStyle === 'long', beard: (L) => !!L.beard, glasses: (L) => !!L.glasses, pack: (L) => !!L.pack, coat: (L) => L.coat != null, hardhat: (L) => L.hat === 'hard', vest: (L) => !!L.vest };
 // a few boxes merged into one geometry (positions + normals)
 function merge(list) {
   const pos = [], nor = []; for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
@@ -39,6 +39,8 @@ export class HumanRenderer {
       longhair: box(0.3, 0.4, 0.08, 0.03).translate(0, -0.07, -0.135), beard: box(0.25, 0.12, 0.07, 0.03).translate(0, -0.11, 0.115),
       glasses: merge([new THREE.BoxGeometry(0.26, 0.05, 0.02).translate(0, 0.035, 0.137), new THREE.BoxGeometry(0.02, 0.02, 0.2).translate(0.13, 0.04, 0.04), new THREE.BoxGeometry(0.02, 0.02, 0.2).translate(-0.13, 0.04, 0.04)]),
       pack: box(0.34, 0.42, 0.16, 0.05).translate(0, 0.36, -0.2), coat: box(0.5, 0.86, 0.3, 0.06).translate(0, 0.19, 0),
+      hardhat: merge([new THREE.SphereGeometry(0.175, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1.08).translate(0, 0.12, -0.005), new THREE.CylinderGeometry(0.2, 0.205, 0.02, 16).scale(1, 1, 1.12).translate(0, 0.125, 0.012), new THREE.BoxGeometry(0.03, 0.035, 0.33).translate(0, 0.25, -0.005)]),
+      vest: merge([box(0.485, 0.44, 0.275, 0.05).translate(0, 0.07, 0), new THREE.BoxGeometry(0.49, 0.045, 0.28).translate(0, 0.02, 0), new THREE.BoxGeometry(0.49, 0.045, 0.28).translate(0, 0.16, 0)]),
     };
     // hair gets a back plate too
     const back = new THREE.BoxGeometry(0.29, 0.2, 0.06).translate(0, 0.04, -0.12);
@@ -46,7 +48,7 @@ export class HumanRenderer {
     const std = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, ...o });
     const faceMat = std({ map: TX.face() }); const skin = std();
     const mats = { head: [skin, skin, skin, skin, faceMat, skin], hair: std({ roughness: 0.9 }), torso: std({ roughness: 0.85 }), arm: std({ roughness: 0.85 }), hand: std(), leg: std({ roughness: 0.9 }), shoe: std({ roughness: 0.6 }),
-      beanie: std({ roughness: 0.95 }), cap: std({ roughness: 0.8 }), longhair: std({ roughness: 0.9 }), beard: std({ roughness: 0.95 }), glasses: std({ roughness: 0.3, metalness: 0.3 }), pack: std({ roughness: 0.8 }), coat: std({ roughness: 0.9 }) };
+      beanie: std({ roughness: 0.95 }), cap: std({ roughness: 0.8 }), longhair: std({ roughness: 0.9 }), beard: std({ roughness: 0.95 }), glasses: std({ roughness: 0.3, metalness: 0.3 }), pack: std({ roughness: 0.8 }), coat: std({ roughness: 0.9 }), hardhat: std({ roughness: 0.35 }), vest: std({ roughness: 0.6, emissive: 0x262600 }) };
     this.mesh = {};
     for (const k of PARTS) {
       const im = new THREE.InstancedMesh(geo[k], mats[k], max * PER[k]); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
@@ -64,7 +66,7 @@ export class HumanRenderer {
     const set = (k, j, hex) => this.mesh[k].setColorAt(s * PER[k] + j, new THREE.Color(hex));
     set('head', 0, ch.look.skin); set('hair', 0, ch.look.hair); set('torso', 0, ch.look.shirt); set('arm', 0, ch.look.sleeve ?? ch.look.shirt); set('arm', 1, ch.look.sleeve ?? ch.look.shirt);
     set('hand', 0, ch.look.skin); set('hand', 1, ch.look.skin); set('leg', 0, ch.look.pants); set('leg', 1, ch.look.pants); set('shoe', 0, ch.look.shoes); set('shoe', 1, ch.look.shoes);
-    const L = ch.look; set('beanie', 0, L.hatCol ?? 0x222222); set('cap', 0, L.hatCol ?? 0x222222); set('longhair', 0, L.hair); set('beard', 0, L.beardCol ?? L.hair); set('glasses', 0, 0x151515); set('pack', 0, L.packCol ?? 0x333333);
+    const L = ch.look; set('beanie', 0, L.hatCol ?? 0x222222); set('cap', 0, L.hatCol ?? 0x222222); set('longhair', 0, L.hair); set('beard', 0, L.beardCol ?? L.hair); set('glasses', 0, 0x151515); set('pack', 0, L.packCol ?? 0x333333); set('hardhat', 0, L.hatCol ?? 0xf2c200); set('vest', 0, L.vest || 0xd8ff1a);
     if (L.coat != null) { set('coat', 0, L.coat); set('arm', 0, L.coat); set('arm', 1, L.coat); }
     for (const k of PARTS) this.mesh[k].instanceColor.needsUpdate = true;
     return true;
@@ -81,13 +83,14 @@ export class HumanRenderer {
     _q.setFromAxisAngle(AX, P.torso + (L.stoop || 0)); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, 0.88 - P.crouch, 0); _tor.multiplyMatrices(_root, _p);
     _m.copy(_tor).multiply(_p.makeTranslation(0, 0.31, 0)).multiply(_p.makeScale(bw, 1, bw * (L.belly || 1))); M.torso.setMatrixAt(s, L.coat != null ? ZERO : _m);
     if (L.coat != null) { _m.copy(_tor).multiply(_p.makeScale(bw, 1, bw * (L.belly || 1))); M.coat.setMatrixAt(s, _m); } else M.coat.setMatrixAt(s, ZERO);
+    if (L.vest) { _m.copy(_tor).multiply(_p.makeTranslation(0, 0.31, 0)).multiply(_p.makeScale(bw * 1.02, 1, bw * (L.belly || 1) * 1.04)); M.vest.setMatrixAt(s, _m); } else M.vest.setMatrixAt(s, ZERO);
     if (L.pack) { _m.copy(_tor).multiply(_p.makeScale(bw, 1, 1)).multiply(_p.makeTranslation(0, 0, -(bw * (L.belly || 1) - 1) * 0.13)); M.pack.setMatrixAt(s, _m); } else M.pack.setMatrixAt(s, ZERO);
     // head
     _q.setFromAxisAngle(AY, P.head); _p.makeRotationFromQuaternion(_q); _p.setPosition(0, 0.78, 0.0); _m.multiplyMatrices(_tor, _p); M.head.setMatrixAt(s, _m);
-    if (L.hairStyle === 'bald' || L.hat === 'beanie') M.hair.setMatrixAt(s, ZERO);
+    if (L.hairStyle === 'bald' || L.hat === 'beanie' || L.hat === 'hard') M.hair.setMatrixAt(s, ZERO);
     else if (L.hairStyle === 'mohawk') { _tmpM.copy(_m).multiply(_p.makeScale(0.28, 1.5, 1.02)).multiply(_p.makeTranslation(0, -0.03, 0)); M.hair.setMatrixAt(s, _tmpM); }
     else M.hair.setMatrixAt(s, _m);
-    for (const k in OPT) if (k !== 'pack' && k !== 'coat') M[k].setMatrixAt(s, OPT[k](L) ? _m : ZERO);
+    for (const k in OPT) if (k !== 'pack' && k !== 'coat' && k !== 'vest') M[k].setMatrixAt(s, OPT[k](L) ? _m : ZERO);
     // arms + hands
     for (let j = 0; j < 2; j++) {
       const side = j ? -1 : 1; const pitch = j ? P.armR : P.armL; const roll = (j ? P.armRs : P.armLs) * side;
@@ -232,6 +235,7 @@ export class Character {
       };
       if (this.wave > 0) { this.wave -= dt; tgt.armR = 2.9; tgt.armRs = 0.3 + Math.sin(this.wave * 14) * 0.25; }
       if (this.phone) { tgt.armR = 2.75; tgt.armRs = 0.62; tgt.head = 0.2; tgt.armL = 0.15; } // phone to the ear
+      if (this.shovel != null) { const k = this.shovel; tgt.armR = tgt.armL = 0.55 + k * 0.85; tgt.armRs = -0.45; tgt.armLs = -0.55; tgt.torso = 0.32 + k * 0.28; tgt.crouch = 0.06 + k * 0.08; tgt.head = 0.25; } // working a shovel
       if (this.surrender) { tgt.armR = tgt.armL = 3.0; tgt.armRs = tgt.armLs = 0.42; tgt.head = -0.1; } // hands up
       let rate = 14;
       if (this.aimPose) { // gun raised toward the crosshair
@@ -269,8 +273,9 @@ export class Character {
   updateSeat(car) {
     const t = car.type; const rootY = t.prof.seatY ?? t.clear; const sc = clamp(((t.prof.cabH ?? t.H) - 0.1 - rootY) / 1.28, 0.7, 0.92);
     const local = _v.set(0.36 * this.seatSide * (t.W / 1.86), -car.comH + rootY, (t.prof.ws + t.prof.rr) / 2 - 0.05);
+    if (t.seat) { local.set(t.seat[0], -car.comH + t.seat[1], t.seat[2]); } // (machinery: up in its own cab)
     this.drawPos.copy(local).applyQuaternion(car.quat).add(car.pos); this.drawQuat.copy(car.quat); this.pos.copy(this.drawPos);
-    this.scale = sc;
+    this.scale = t.seat ? t.seat[3] : sc;
   }
   dispose() { this.game.humans.remove(this); }
 }

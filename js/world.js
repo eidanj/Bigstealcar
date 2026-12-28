@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, CITY_MAP, HOODS, LANDMARKS, DISTRICTS, CAR_TYPES } from './config.js';
 import { LostAngels } from './lostangels.js';
 import { GasWorld } from './gas.js';
+import { MachineWorld } from './machines.js';
 import { buildMetro } from './train.js';
 import { rng, clamp } from './util.js';
 import * as TX from './textures.js';
@@ -164,6 +165,7 @@ function surfaceShader(mat, kind, noise) {
   return mat;
 }
 
+const _pitN = { nx: 0, ny: 1, nz: 0 };
 class GB {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
   quad(a, b, c, d, n, u0, u1, v0, v1, col = [1, 1, 1]) {
@@ -336,6 +338,7 @@ export class World {
       const rh = r.base + r.h * (lz / r.l);
       if (rh > h) { h = rh; nx = r.nx; ny = r.ny; nz = r.nz; }
     }
+    if (this.pits && h < 0.05 && h > -0.05) { const ph = this.pitAt(x, z, _pitN); if (ph !== null) { h = ph; nx = _pitN.nx; ny = _pitN.ny; nz = _pitN.nz; } } // (dug up for roadworks)
     if (out) { out.h = h; out.nx = nx; out.ny = ny; out.nz = nz; }
     return h;
   }
@@ -571,6 +574,7 @@ export class World {
     this.buildIntersections();
     this.buildStreetFurniture(R);
     this.buildAvenueFurniture(R);
+    this.buildWorkZones(rng(4242)); // a few lanes dug up for roadworks
     await step(0.72, 'Planting trees');
     this.metro = buildMetro(this, R); // the elevated Metro loop and its stations
     this.buildCoast(R);
@@ -1386,5 +1390,6 @@ export class World {
 }
 
 export { GB };
-Object.assign(World.prototype, LostAngels, GasWorld);
+Object.assign(World.prototype, LostAngels, GasWorld, MachineWorld);
+World.prototype.GBClass = GB;
 void RoundedBoxGeometry; void mergeGeometries; void SW;

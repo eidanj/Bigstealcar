@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CAR_TYPES } from './config.js';
 import { clamp, lerp, smooth, wrapAngle } from './util.js';
 import { SoftBody } from './softbody.js';
+import { buildRig } from './machines.js';
 
 const V3 = THREE.Vector3; const G = 9.81;
 const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _e = new V3(), _f = new V3(), _r = new V3(), _n = new V3(), _t = new V3(), _vp = new V3();
@@ -22,7 +23,7 @@ export class Vehicle {
     const w = t.W, h = t.H * 0.8, l = t.L, m = t.mass;
     this.invI = new V3(12 / (m * (h * h + l * l)), 12 / (m * (w * w + l * l) * 1.05), 12 / (m * (w * w + h * h) * 1.7));
     this.comH = t.com ?? clamp(t.clear + (t.H - t.clear) * 0.25, 0.4, 0.8);
-    this.model.model.position.y = -this.comH;
+    this.model.model.position.y = -this.comH; if (t.rig) buildRig(this);
     this.ex = w / 2; this.ez = l / 2; this.ey = (t.H - t.clear) / 2; this.cy = (t.clear + t.H) / 2 - this.comH;
     this.radius = Math.hypot(this.ex, this.ez);
     // suspension
@@ -335,6 +336,7 @@ export class Vehicle {
       _a.set(w.local.x, w.local.y - off, w.local.z);
       if (this.soft.deformed) { this.soft.dispAt(w.local.x, w.local.y + this.comH, w.local.z, _b); _a.add(_b.multiplyScalar(0.85)); } // a crushed corner drags its wheel with it
       _m2.compose(_a, _q1, _s.set(t.wheelW, t.wheelR, t.wheelR)); _m3.multiplyMatrices(_m1, _m2);
+      if (t.rig) _m3.makeScale(0, 0, 0); // (tracks and drums are part of the rig)
       this.game.wheels.set(w.inst, _m3);
     }
     this.updateLamps(dt); this.extraFx(dt);

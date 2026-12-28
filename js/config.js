@@ -250,6 +250,18 @@ export const CAR_TYPES = {
     power: 290e3, fmax: 27000, vmax: 32, drive: 'awd', grip: 0.95, steer: 0.5, sus: 0.7, age: 'old', price: 15000, cabZ: 1.62, bed: { rail: 2.6, wall: 0.22, z0: 1.48, head: true },
     prof: { noseH: 1.56, hoodH: 1.6, beltH: 1.64, deckH: 1.5, tailH: 2.6, ws: 2.92, rf: 2.72, rr: 1.74, rg: 1.68, cabH: 2.92, seatY: 1.1 },
     lamp: { hs: 'twinRoundBlack', ts: 'roundPair', gs: 'truckMesh', f: { hw: 0.46, hh: 0.24, hy: 0.48, turn: 'out', drl: 'none' }, r: { k: 'bumper' }, g: { w: 0.27, h: 0.56, y: 0.12 } },
+  },  // heavy machinery (only found parked at the roadworks; the body you see is the machine's own rig, see machines.js)
+  excavator: {
+    name: 'Digmaster 320', cls: 'Truck', base: 'dump', rig: 'excavator', seat: [-0.72, 2.02, 0.5, 0.86], fixedColor: 0xf2b705, mass: 16000, L: 5.0, W: 2.8, H: 3.4, clear: 0.32, wheelR: 0.39, wheelW: 0.6, wb: 3.3, track: 2.18,
+    power: 110e3, fmax: 52000, vmax: 6.5, drive: 'awd', grip: 1.35, steer: 0.62, sus: 0.6, price: 60000, bed: null, com: 1.0, noDealer: true, tough: 2.2,
+  },
+  dozer: {
+    name: 'Shovemaster D6', cls: 'Truck', base: 'dump', rig: 'dozer', seat: [0, 1.95, -0.85, 0.86], fixedColor: 0xf2b705, mass: 18000, L: 5.2, W: 3.0, H: 3.4, clear: 0.32, wheelR: 0.39, wheelW: 0.6, wb: 3.5, track: 2.38,
+    power: 150e3, fmax: 70000, vmax: 6, drive: 'awd', grip: 1.45, steer: 0.6, sus: 0.6, price: 55000, bed: null, com: 0.95, noDealer: true, tough: 2.4,
+  },
+  roller: {
+    name: 'Flatliner', cls: 'Truck', base: 'dump', rig: 'roller', seat: [0, 1.8, -0.55, 0.86], fixedColor: 0xf2b705, mass: 11000, L: 5.0, W: 2.2, H: 3.4, clear: 0.3, wheelR: 0.7, wheelW: 0.5, wb: 3.0, track: 1.7,
+    power: 80e3, fmax: 34000, vmax: 5.5, drive: 'awd', grip: 1.2, steer: 0.55, sus: 0.6, price: 40000, bed: null, com: 0.95, noDealer: true, tough: 2,
   },
 };
 // resolve variants

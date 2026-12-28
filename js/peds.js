@@ -110,12 +110,13 @@ export class Peds {
       }
       ch.panic = 2.2; B.flee = [th.vz * sg + th.vx * 0.25, -th.vx * sg + th.vz * 0.25]; B.dive = th.t < 0.9;
     }
+    if (B.mode === 'work' && !(ch.panic > 0)) { g.machines.crewThink(ch, dt); this.carHits(ch); return; } // a roadworks crew member at their spot
     let wish = _w.set(0, 0, 0); let sp = B.speed;
     if (ch.panic > 0) {
       ch.panic -= dt; sp = B.dive ? 6.4 : 5.2; if (ch.panic < 1.4) B.dive = false;
       if (B.flee) wish.set(B.flee[0], 0, B.flee[1]);
       else { const [tx, tz] = this.corner(B.ring, (B.target | 0) % B.ring.pts.length); wish.set(tx - ch.pos.x, 0, tz - ch.pos.z); }
-      if (ch.panic <= 0) { B.mode = 'return'; B.flee = null; }
+      if (ch.panic <= 0) { B.mode = B.work ? 'work' : 'return'; B.flee = null; ch.shovel = null; }
     } else if (B.mode === 'walk' || B.mode === 'return') {
       const n = B.ring.pts.length;
       if (B.mode === 'return') { // head to the closest corner of our loop

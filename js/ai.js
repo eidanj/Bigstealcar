@@ -100,8 +100,8 @@ export class TrafficDriver {
   }
   begin(a, b, li) {
     this.a = a; this.b = b; this.li = li;
-    const [s, e] = this.game.world.lanePath(a[0], a[1], b[0], b[1], li);
-    this.path.set([s, e], [0, 0]); this.path.stopIdx = 1; this.axis = this.game.world.axisOf(a, b);
+    const pts = this.game.world.laneRoute(a, b, li);
+    this.path.set(pts, pts.map(() => 0)); this.path.stopIdx = pts.length - 1; this.axis = this.game.world.axisOf(a, b);
   }
   extend(next) { // choose the next road at node b (or take the one we were told to)
     const W = this.game.world; let opts = W.neighbors(...this.b).filter(([k, l]) => !(k === this.a[0] && l === this.a[1]));
@@ -112,7 +112,7 @@ export class TrafficDriver {
     const turn = W.turnPath(this.a[0], this.a[1], this.b[0], this.b[1], c[0], c[1], this.li);
     const straight = (c[0] - this.b[0]) === (this.b[0] - this.a[0]) && (c[1] - this.b[1]) === (this.b[1] - this.a[1]);
     this.path.push(turn, straight ? 0 : 1);
-    const [, e] = W.lanePath(this.b[0], this.b[1], c[0], c[1], this.li); this.path.push([e], 0);
+    const lr = W.laneRoute(this.b, c, this.li); this.path.push(lr.slice(1), 0); // (round any roadworks)
     this.a = this.b; this.b = c; this.path.stopIdx = this.path.pts.length - 1; this.axis = W.axisOf(this.a, this.b);
     this.path.trim();
   }
@@ -208,6 +208,7 @@ export class TrafficDriver {
   // move to the other lane going the same way, if nobody's in it beside us
   tryLaneChange() {
     this.laneCD = 3 + Math.random() * 3; const g = this.game, W = g.world, car = this.car; const nl = this.li ? 0 : 1;
+    if (nl === 1 && W.closureFor(this.a, this.b, 1)) return; // (roadworks in that lane)
     const P = this.path, i = Math.min(P.seg, P.pts.length - 2); if (i < 0 || P.flags[i]) { this.laneCD = 0.8; return; }
     const [x0, z0] = W.nodePos(...this.a), [x1, z1] = W.nodePos(...this.b); const rl = Math.hypot(x1 - x0, z1 - z0) || 1, dOff = CITY.LANES[nl] - CITY.LANES[this.li];
     const side = (-(z1 - z0) / rl * dOff) * car.left.x + ((x1 - x0) / rl * dOff) * car.left.z; // (where the other lane is, in our own left/right)
@@ -641,6 +642,7 @@ export class Population {
       if (!W.nodeOK(k, l)) continue; const nbs = W.neighbors(k, l); if (!nbs.length) continue; const nb = nbs[Math.floor(Math.random() * nbs.length)]; const li = Math.random() < 0.5 ? 0 : 1;
       const [s, e] = W.lanePath(k, l, nb[0], nb[1], li); const t = 0.15 + Math.random() * 0.6;
       const x = s[0] + (e[0] - s[0]) * t, z = s[1] + (e[1] - s[1]) * t; const d = Math.hypot(x - f.x, z - f.z);
+      if (li === 1 && W.closureFor([k, l], nb, 1)) continue; // (that lane's dug up)
       if (d < minD || d > maxD) continue;
       if (needHidden && g.inView(x, z, 6) && Math.hypot(x - g.focus.x, z - g.focus.z) < 170) continue;
       if (g.cars.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 12)) continue;
