@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DEFAULT_SETTINGS, PAINT, TRAFFIC_MIX, PARKED_MIX, CITY, CAR_TYPES } from './config.js';
 import { $, clamp, damp, R, isTouch, fmtMoney } from './util.js';
-import { setAnisotropy } from './textures.js';
+import { setAnisotropy, setTexQuality } from './textures.js';
 import { World } from './world.js';
 import { Props } from './props.js';
 import { Environment } from './sky.js';
@@ -171,7 +171,7 @@ class Game {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.7; r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setSize(innerWidth, innerHeight);
-    setAnisotropy(Math.min(8, r.capabilities.getMaxAnisotropy()));
+    setAnisotropy(Math.min(this.settings.quality === 'low' ? 4 : 16, r.capabilities.getMaxAnisotropy())); setTexQuality(this.settings.quality); // (sharp road and walls at a glancing angle)
   }
   buildComposer() {
     const q = this.settings.quality; const samples = { low: 0, medium: 2, high: 4, ultra: 4 }[q];

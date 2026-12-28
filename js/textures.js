@@ -4,6 +4,10 @@ import { rng } from './util.js';
 
 let ANISO = 8;
 export function setAnisotropy(a) { ANISO = a; }
+// texture resolution: Low paints at 1x, everything else at 2x (sharper bricks, cracks and grain up close)
+let TS = 2;
+export function setTexQuality(q) { TS = q === 'low' ? 1 : 2; }
+export function texScale() { return TS; }
 
 export function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; }
 export function tex(c, { repeat = true, color = true } = {}) {
@@ -41,34 +45,40 @@ function normalFromHeight(h, w, hgt, strength) {
 
 // ---------- ground ----------
 export function asphalt() {
-  const N = 512, nz = makeNoise(64, 11), nz2 = makeNoise(16, 12);
+  const N0 = 512, N = N0 * TS, nz = makeNoise(64, 11), nz2 = makeNoise(16, 12), nz3 = makeNoise(128, 13);
   const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data; const h = new Float32Array(N * N);
   const [rc, rx] = cv(N, N); const rimg = rx.createImageData(N, N); const rd = rimg.data;
   const r = rng(5);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const fine = r(); const mid = fbm(nz, i / 8, j / 8, 3); const big = nz2(i / 32, j / 32);
-    let v = 52 + mid * 22 + (fine - 0.5) * 26 - big * 10;
-    if (fine > 0.985) v += 40; // light aggregate
+    const u = i / TS, v0 = j / TS;
+    const fine = r(); const mid = fbm(nz, u / 8, v0 / 8, 3); const big = nz2(u / 32, v0 / 32); const grit = nz3(u / 2.2, v0 / 2.2);
+    let v = 50 + mid * 22 + (fine - 0.5) * 24 - big * 10 + (grit - 0.5) * 14;
+    if (fine > 0.982) v += 38 + grit * 20; // light aggregate showing through
+    else if (fine < 0.012) v -= 22; // a stone has come out (ravelling)
     const k = (j * N + i) * 4; d[k] = v * 0.98; d[k + 1] = v; d[k + 2] = v * 1.04; d[k + 3] = 255;
-    h[j * N + i] = fine * 0.6 + mid;
+    h[j * N + i] = fine * 0.5 + mid + grit * 0.35 - (fine < 0.012 ? 0.6 : 0);
     const rough = 200 + (fine - 0.5) * 40 - big * 50; rd[k] = 0; rd[k + 1] = rough; rd[k + 2] = 0; rd[k + 3] = 255;
   }
-  x.putImageData(img, 0, 0); rx.putImageData(rimg, 0, 0);
-  // hairline cracks that branch, a few sealed "tar snakes" (darker and glossier) and old stains
+  x.putImageData(img, 0, 0); rx.putImageData(rimg, 0, 0); x.scale(TS, TS); rx.scale(TS, TS);
+  // hairline cracks that branch, alligator cracking in a few tired patches, sealed "tar snakes" and old stains
   const crack = (px, py, ang, len, w, depth) => {
     for (let s2 = 0; s2 < len; s2++) {
-      const nx = px + Math.cos(ang) * 6, ny = py + Math.sin(ang) * 6; x.strokeStyle = `rgba(10,10,12,${0.36 - depth * 0.09})`; x.lineWidth = w;
+      const nx = px + Math.cos(ang) * 6, ny = py + Math.sin(ang) * 6; x.strokeStyle = `rgba(8,8,10,${0.42 - depth * 0.1})`; x.lineWidth = w;
       x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke(); px = nx; py = ny; ang += (r() - 0.5) * 0.9;
-      if (depth < 2 && r() < 0.12) crack(px, py, ang + (r() < 0.5 ? 1 : -1) * (0.6 + r() * 0.6), 3 + r() * 8, Math.max(0.6, w * 0.7), depth + 1);
+      if (depth < 2 && r() < 0.12) crack(px, py, ang + (r() < 0.5 ? 1 : -1) * (0.6 + r() * 0.6), 3 + r() * 8, Math.max(0.5, w * 0.7), depth + 1);
     }
   };
-  for (let k = 0; k < 9; k++) crack(r() * N, r() * N, r() * 6.3, 8 + r() * 22, 1.1, 0);
-  for (let k = 0; k < 3; k++) {
-    let px = r() * N, py = r() * N, ang = r() * 6.3; x.beginPath(); rx.beginPath(); x.moveTo(px, py); rx.moveTo(px, py);
-    for (let s2 = 0; s2 < 24; s2++) { px += Math.cos(ang) * 9; py += Math.sin(ang) * 9; ang += (r() - 0.5) * 0.7; x.lineTo(px, py); rx.lineTo(px, py); }
-    x.strokeStyle = 'rgba(12,12,14,0.6)'; x.lineWidth = 4 + r() * 3; x.lineJoin = 'round'; x.stroke(); rx.strokeStyle = 'rgb(0,95,0)'; rx.lineWidth = 6; rx.lineJoin = 'round'; rx.stroke();
+  for (let k = 0; k < 12; k++) crack(r() * N0, r() * N0, r() * 6.3, 8 + r() * 22, 0.9, 0);
+  for (let k = 0; k < 2; k++) { // alligator: a little net of short cracks
+    const cx0 = r() * N0, cy0 = r() * N0; for (let q = 0; q < 22; q++) crack(cx0 + (r() - 0.5) * 50, cy0 + (r() - 0.5) * 36, r() * 6.3, 2 + r() * 3, 0.7, 1);
   }
-  x.fillStyle = 'rgba(18,18,20,0.14)'; for (let k = 0; k < 7; k++) { x.beginPath(); x.ellipse(r() * N, r() * N, 14 + r() * 40, 9 + r() * 24, r() * 3, 0, 7); x.fill(); }
+  for (let k = 0; k < 3; k++) {
+    let px = r() * N0, py = r() * N0, ang = r() * 6.3; x.beginPath(); rx.beginPath(); x.moveTo(px, py); rx.moveTo(px, py);
+    for (let s2 = 0; s2 < 24; s2++) { px += Math.cos(ang) * 9; py += Math.sin(ang) * 9; ang += (r() - 0.5) * 0.7; x.lineTo(px, py); rx.lineTo(px, py); }
+    x.strokeStyle = 'rgba(10,10,12,0.7)'; x.lineWidth = 3 + r() * 2.5; x.lineJoin = 'round'; x.stroke(); rx.strokeStyle = 'rgb(0,165,0)'; rx.lineWidth = 6; rx.lineJoin = 'round'; rx.stroke();
+  }
+  x.fillStyle = 'rgba(18,18,20,0.14)'; for (let k = 0; k < 7; k++) { x.beginPath(); x.ellipse(r() * N0, r() * N0, 14 + r() * 40, 9 + r() * 24, r() * 3, 0, 7); x.fill(); }
+  for (let k = 0; k < 5; k++) { const ox = r() * N0, oy = r() * N0, rr = 5 + r() * 12; const g = x.createRadialGradient(ox, oy, 0, ox, oy, rr); g.addColorStop(0, 'rgba(10,9,8,0.5)'); g.addColorStop(0.7, 'rgba(14,12,10,0.25)'); g.addColorStop(1, 'rgba(14,12,10,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(ox, oy, rr, rr * (0.6 + r() * 0.4), r() * 3, 0, 7); x.fill(); rx.fillStyle = 'rgba(0,120,0,0.5)'; rx.beginPath(); rx.ellipse(ox, oy, rr * 0.7, rr * 0.5, 0, 0, 7); rx.fill(); } // oil drips (a bit glossier)
   return { map: tex(c), normalMap: normalFromHeight(h, N, N, 1.6), roughnessMap: tex(rc, { color: false }) };
 }
 
@@ -98,42 +108,65 @@ export function noiseTex() {
   x.putImageData(img, 0, 0); return tex(c, { color: false });
 }
 
-export function concrete(slabs = 2, tone = 150) {
-  const N = 512, nz = makeNoise(32, 21), nz2 = makeNoise(64, 23); const r = rng(22);
-  const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data; const h = new Float32Array(N * N);
-  const step = N / slabs; const slabTone = []; for (let k = 0; k < slabs * slabs; k++) slabTone.push((r() - 0.5) * 14);
+export function detailTex() {
+  const N = 256; const r = rng(77), nz = makeNoise(32, 78), nz2 = makeNoise(64, 79); const hh = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hh[j * N + i] = fbm(nz, i / 4, j / 4, 3) * 0.55 + nz2(i / 1.5, j / 1.5) * 0.3 + r() * 0.15;
+  for (let k = 0; k < 420; k++) { const cx = r() * N, cy = r() * N, rr = 1 + r() * 3.5, hgt = 0.25 + r() * 0.4; // little stones
+    for (let j = Math.floor(cy - rr); j <= cy + rr; j++) for (let i = Math.floor(cx - rr); i <= cx + rr; i++) { const dd = Math.hypot(i - cx, j - cy) / rr; if (dd < 1) { const q = ((j + N) % N) * N + ((i + N) % N); hh[q] += hgt * Math.sqrt(1 - dd * dd); } } }
+  const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const n = fbm(nz, i / 16, j / 16, 4), broom = (fbm(nz2, i / 1.5, j / 14, 2) - 0.5) * 10;
-    const jx = i % step, jy = j % step, e = Math.min(jx, jy, step - jx, step - jy); const joint = e < 2.5;
-    let v = tone + (n - 0.5) * 30 + (r() - 0.5) * 12 + broom + slabTone[Math.floor(j / step) * slabs + Math.floor(i / step)];
+    const l = hh[j * N + ((i - 1 + N) % N)], rr = hh[j * N + ((i + 1) % N)], u = hh[((j - 1 + N) % N) * N + i], dn = hh[((j + 1) % N) * N + i];
+    const k = (j * N + i) * 4; d[k] = Math.max(0, Math.min(255, 128 + (l - rr) * 180)); d[k + 1] = Math.max(0, Math.min(255, 128 + (u - dn) * 180));
+    d[k + 2] = Math.max(0, Math.min(255, 128 + (hh[j * N + i] - 0.65) * 160)); d[k + 3] = Math.max(0, Math.min(255, hh[j * N + i] * 160));
+  }
+  x.putImageData(img, 0, 0); return tex(c, { color: false });
+}
+
+export function concrete(slabs = 2, tone = 150) {
+  const N0 = 512, N = N0 * TS, nz = makeNoise(32, 21), nz2 = makeNoise(64, 23), nz3 = makeNoise(128, 24); const r = rng(22);
+  const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data; const h = new Float32Array(N * N);
+  const step = N0 / slabs; const slabTone = []; for (let k = 0; k < slabs * slabs; k++) slabTone.push((r() - 0.5) * 14);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = i / TS, v0 = j / TS;
+    const n = fbm(nz, u / 16, v0 / 16, 4), broom = (fbm(nz2, u / 1.5, v0 / 14, 2) - 0.5) * 10, pore = nz3(u / 1.4, v0 / 1.4);
+    const jx = u % step, jy = v0 % step, e = Math.min(jx, jy, step - jx, step - jy); const joint = e < 2.5;
+    let v = tone + (n - 0.5) * 30 + (r() - 0.5) * 10 + broom + slabTone[Math.floor(v0 / step) * slabs + Math.floor(u / step)] - (pore > 0.8 ? (pore - 0.8) * 60 : 0);
     if (joint) v -= 48; else if (e < 9) v -= (9 - e) * 1.6; // dirt collects along the joints
     const k = (j * N + i) * 4; d[k] = v; d[k + 1] = v * 0.99; d[k + 2] = v * 0.955; d[k + 3] = 255;
-    h[j * N + i] = joint ? 0 : 0.5 + n * 0.25 + broom * 0.008 + (e < 4 ? -0.15 : 0);
+    h[j * N + i] = joint ? 0 : 0.5 + n * 0.25 + broom * 0.008 + (e < 4 ? -0.15 : 0) - (pore > 0.8 ? 0.2 : 0);
   }
-  x.putImageData(img, 0, 0);
-  x.fillStyle = 'rgba(60,55,50,0.09)'; for (let k = 0; k < 12; k++) { x.beginPath(); x.ellipse(r() * N, r() * N, 8 + r() * 40, 6 + r() * 26, r() * 3, 0, 7); x.fill(); }
-  for (let k = 0; k < 26; k++) { x.fillStyle = `rgba(${40 + r() * 30},${40 + r() * 30},${40 + r() * 30},${0.35 + r() * 0.3})`; x.beginPath(); x.ellipse(r() * N, r() * N, 1.5 + r() * 2.5, 1.2 + r() * 2, 0, 0, 7); x.fill(); } // gum
-  if (slabs > 1) { x.strokeStyle = 'rgba(30,30,30,0.5)'; x.lineWidth = 1; let px = step * 0.2, py = step * (1 + r() * 0.3); x.beginPath(); x.moveTo(px, py); for (let s2 = 0; s2 < 12; s2++) { px += 5 + r() * 6; py += (r() - 0.5) * 9; x.lineTo(px, py); } x.stroke(); }
+  x.putImageData(img, 0, 0); x.scale(TS, TS);
+  x.fillStyle = 'rgba(60,55,50,0.09)'; for (let k = 0; k < 12; k++) { x.beginPath(); x.ellipse(r() * N0, r() * N0, 8 + r() * 40, 6 + r() * 26, r() * 3, 0, 7); x.fill(); }
+  x.fillStyle = 'rgba(70,60,40,0.07)'; for (let k = 0; k < 6; k++) { x.beginPath(); x.ellipse(r() * N0, r() * N0, 20 + r() * 50, 14 + r() * 30, r() * 3, 0, 7); x.fill(); } // old drink spills
+  for (let k = 0; k < 30; k++) { x.fillStyle = `rgba(${40 + r() * 30},${40 + r() * 30},${40 + r() * 30},${0.35 + r() * 0.3})`; x.beginPath(); x.ellipse(r() * N0, r() * N0, 1.5 + r() * 2.5, 1.2 + r() * 2, 0, 0, 7); x.fill(); } // gum
+  if (slabs > 1) for (let q = 0; q < 2; q++) { x.strokeStyle = 'rgba(28,28,28,0.55)'; x.lineWidth = 0.8; let px = step * (0.2 + q), py = step * (q + r() * 0.6); x.beginPath(); x.moveTo(px, py); for (let s2 = 0; s2 < 12; s2++) { px += 5 + r() * 6; py += (r() - 0.5) * 9; x.lineTo(px, py); } x.stroke(); }
+  // a chipped corner on a slab
+  if (slabs > 1) { x.fillStyle = 'rgba(40,38,36,0.4)'; x.beginPath(); x.moveTo(step - 1, step - 14); x.lineTo(step - 9, step - 6); x.lineTo(step - 12, step - 1); x.lineTo(step - 1, step - 1); x.fill(); }
   return { map: tex(c), normalMap: normalFromHeight(h, N, N, 2.2) };
 }
 
 export function grass() {
-  const N = 512, nz = makeNoise(32, 31); const r = rng(32);
+  const N0 = 512, N = N0 * TS, nz = makeNoise(32, 31), nz2 = makeNoise(8, 33); const r = rng(32);
   const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data; const h = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const n = fbm(nz, i / 12, j / 12, 4); const f = r();
-    const k = (j * N + i) * 4; d[k] = 52 + n * 40 + f * 22; d[k + 1] = 96 + n * 58 + f * 30; d[k + 2] = 34 + n * 20 + f * 10; d[k + 3] = 255;
+    const u = i / TS, v0 = j / TS;
+    const n = fbm(nz, u / 12, v0 / 12, 4); const f = r(); const dry = Math.max(0, nz2(u / 64, v0 / 64) - 0.55) * 2.2; // tired, yellowing patches
+    const k = (j * N + i) * 4; d[k] = 52 + n * 40 + f * 22 + dry * 50; d[k + 1] = 96 + n * 58 + f * 30 + dry * 18; d[k + 2] = 34 + n * 20 + f * 10 + dry * 8; d[k + 3] = 255;
     h[j * N + i] = f * 0.7 + n;
   }
-  x.putImageData(img, 0, 0);
-  for (let k = 0; k < 2600; k++) { x.strokeStyle = `rgba(${120 + r() * 60},${160 + r() * 60},${70 + r() * 30},0.35)`; x.lineWidth = 1; const px = r() * N, py = r() * N; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (r() - 0.5) * 4, py - 4 - r() * 6); x.stroke(); }
+  x.putImageData(img, 0, 0); x.scale(TS, TS);
+  for (let k = 0; k < 2600 * TS; k++) { x.strokeStyle = `rgba(${120 + r() * 60},${160 + r() * 60},${70 + r() * 30},0.35)`; x.lineWidth = 0.7; const px = r() * N0, py = r() * N0; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (r() - 0.5) * 4, py - 4 - r() * 6); x.stroke(); }
+  for (let k = 0; k < 40; k++) { x.fillStyle = `rgba(${70 + r() * 30},${55 + r() * 20},${35},${0.25 + r() * 0.2})`; x.beginPath(); x.ellipse(r() * N0, r() * N0, 1 + r() * 3, 1 + r() * 2, r() * 3, 0, 7); x.fill(); } // bare earth, leaves
   return { map: tex(c), normalMap: normalFromHeight(h, N, N, 1.2) };
 }
 
 export function gravel() {
-  const N = 256; const r = rng(41); const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data;
-  for (let i = 0; i < N * N; i++) { const v = 95 + r() * 60; d[i * 4] = v; d[i * 4 + 1] = v * 0.98; d[i * 4 + 2] = v * 0.94; d[i * 4 + 3] = 255; }
-  x.putImageData(img, 0, 0); return tex(c);
+  const N0 = 256, N = N0 * TS; const r = rng(41), nz = makeNoise(16, 44); const [c, x] = cv(N, N); const img = x.createImageData(N, N); const d = img.data;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i); const n = fbm(nz, i / TS / 16, j / TS / 16, 3); const v = 88 + r() * 60 + (n - 0.5) * 30; d[k * 4] = v; d[k * 4 + 1] = v * 0.98; d[k * 4 + 2] = v * 0.94; d[k * 4 + 3] = 255; }
+  x.putImageData(img, 0, 0); x.scale(TS, TS);
+  for (let k = 0; k < 4; k++) { x.fillStyle = `rgba(20,20,22,${0.35 + r() * 0.3})`; x.beginPath(); const px = r() * N0, py = r() * N0; x.ellipse(px, py, 8 + r() * 22, 5 + r() * 14, r() * 3, 0, 7); x.fill(); } // tar patches
+  for (let k = 0; k < 3; k++) { const px = r() * N0, py = r() * N0, rr = 18 + r() * 30; const g = x.createRadialGradient(px, py, rr * 0.6, px, py, rr); g.addColorStop(0, 'rgba(60,55,45,0.0)'); g.addColorStop(0.85, 'rgba(60,55,45,0.22)'); g.addColorStop(1, 'rgba(60,55,45,0)'); x.fillStyle = g; x.beginPath(); x.arc(px, py, rr, 0, 7); x.fill(); } // dried puddle rings
+  return tex(c);
 }
 
 export function sand() {
@@ -157,13 +190,14 @@ function rmFill(x, rough, metal) { x.fillStyle = `rgb(0,${Math.round(rough * 255
 
 export function facade(style, seed = 1) {
   const N = 512; const r = rng(seed * 97 + style.length * 13);
-  const [c, x] = cv(N, N), [ec, e] = cv(N, N), [mc, m] = cv(N, N);
+  const [c, x] = cv(N * TS, N * TS), [ec, e] = cv(N, N), [mc, m] = cv(N, N); x.scale(TS, TS);
   e.fillStyle = '#000'; e.fillRect(0, 0, N, N);
   let tileW = 12, tileH = 14.4;
   const nz = makeNoise(32, seed + 3);
-  const grime = () => { // vertical streaks + noise
-    const img = x.getImageData(0, 0, N, N); const d = img.data;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4; const n = (fbm(nz, i / 20, j / 40, 3) - 0.5) * 26; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
+  const nzf = makeNoise(128, seed + 5);
+  const grime = () => { // vertical streaks + noise, and fine pitting/grain in the material itself
+    const NN = N * TS; const img = x.getImageData(0, 0, NN, NN); const d = img.data;
+    for (let j = 0; j < NN; j++) for (let i = 0; i < NN; i++) { const k = (j * NN + i) * 4; const u = i / TS, v = j / TS; const n = (fbm(nz, u / 20, v / 40, 3) - 0.5) * 26 + (nzf(u / 1.6, v / 1.6) - 0.5) * 12; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
     x.putImageData(img, 0, 0);
   };
   if (style === 'glass' || style === 'teal') {
@@ -260,7 +294,7 @@ export function facade(style, seed = 1) {
     x.fillStyle = '#5a6168'; x.fillRect(0, 0, N, 10);
     tileW = 16; tileH = 16;
   }
-  streaks(x, m, r, N);
+  streaks(x, m, r, N); wear(x, m, r, N, style);
   return { map: tex(c), emissiveMap: tex(ec), rm: tex(mc, { color: false }), normalMap: reliefFrom(x, m, N, N, 2.6), tileW, tileH };
 }
 // dirty rain streaks: water runs off sills and ledges (the lighter, rougher bits above glass) and stains the wall
@@ -274,12 +308,25 @@ function streaks(x, m, r, N) {
   }
   x.restore();
 }
+// small imperfections: cracks in render, chipped paint, rust bleeding from fixings, a patched repair, bird mess on ledges
+function wear(x, m, r, N, style) {
+  const md = m.getImageData(0, 0, N, N).data; const wall = (px, py) => md[(Math.floor(py) * N + Math.floor(px)) * 4 + 1] > 140;
+  x.save(); x.lineJoin = 'round';
+  const cracks = style === 'stucco' || style === 'house' || style === 'office' ? 7 : style === 'brick' ? 3 : 2;
+  for (let k = 0; k < cracks; k++) { let px = r() * N, py = r() * N; if (!wall(px, py)) continue; x.strokeStyle = `rgba(40,36,32,${0.35 + r() * 0.25})`; x.lineWidth = 0.6; x.beginPath(); x.moveTo(px, py);
+    let a = Math.PI / 2 + (r() - 0.5) * 1.2; for (let q = 0; q < 6 + r() * 10; q++) { px += Math.cos(a) * 3.5; py += Math.sin(a) * 3.5; a += (r() - 0.5) * 1.1; x.lineTo(px, py); } x.stroke(); }
+  for (let k = 0; k < 6; k++) { const px = r() * N, py = r() * N; if (!wall(px, py)) continue; x.fillStyle = `rgba(255,255,255,${0.05 + r() * 0.08})`; x.beginPath(); x.ellipse(px, py, 2 + r() * 6, 1.5 + r() * 4, r() * 3, 0, 7); x.fill(); } // chips / efflorescence
+  for (let k = 0; k < 5; k++) { const px = r() * N, py = r() * N; if (!wall(px, py)) continue; const len = 14 + r() * 40; const g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(120,60,20,0.32)'); g.addColorStop(1, 'rgba(120,60,20,0)'); x.fillStyle = g; x.fillRect(px - 1, py, 2 + r() * 2, len); x.fillStyle = 'rgba(60,40,30,0.6)'; x.fillRect(px - 1, py - 1, 2, 2); } // rust from bolts
+  if (r() < 0.6) { const px = r() * (N - 80), py = r() * (N - 60); if (wall(px + 20, py + 20)) { x.fillStyle = 'rgba(255,250,240,0.07)'; x.fillRect(px, py, 30 + r() * 50, 20 + r() * 40); } } // a patch of newer paint
+  x.restore();
+}
 // height from the painted facade: glass sits back in its opening, frames/sills/lintels stand proud, mortar
 // joints are a little lower than bricks, so the sun picks out real depth instead of a flat painted wall
 function reliefFrom(x, m, W, H, strength) {
-  const cd = x.getImageData(0, 0, W, H).data, md = m.getImageData(0, 0, W, H).data, h = new Float32Array(W * H);
-  for (let k = 0; k < W * H; k++) { const glass = md[k * 4 + 1] < 60; const lum = (cd[k * 4] * 0.3 + cd[k * 4 + 1] * 0.59 + cd[k * 4 + 2] * 0.11) / 255; h[k] = glass ? 0.05 : 0.55 + (lum - 0.5) * 0.35; }
-  return normalFromHeight(h, W, H, strength);
+  const cw = x.canvas.width, ch = x.canvas.height, sx = W / cw, sy = H / ch;
+  const cd = x.getImageData(0, 0, cw, ch).data, md = m.getImageData(0, 0, W, H).data, h = new Float32Array(cw * ch);
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) { const k = j * cw + i, mk = Math.floor(j * sy) * W + Math.floor(i * sx); const glass = md[mk * 4 + 1] < 60; const lum = (cd[k * 4] * 0.3 + cd[k * 4 + 1] * 0.59 + cd[k * 4 + 2] * 0.11) / 255; h[k] = glass ? 0.05 : 0.55 + (lum - 0.5) * 0.35; }
+  return normalFromHeight(h, cw, ch, strength);
 }
 
 // ground-floor shopfront band (one tile = 12 m x 4.5 m)
@@ -290,7 +337,7 @@ const SHOPS = [
 ];
 export function shopfront(seed) {
   const W = 512, H = 192; const r = rng(seed * 31 + 7); const shop = SHOPS[seed % SHOPS.length];
-  const [c, x] = cv(W, H), [ec, e] = cv(W, H), [mc, m] = cv(W, H);
+  const [c, x] = cv(W * TS, H * TS), [ec, e] = cv(W, H), [mc, m] = cv(W, H); x.scale(TS, TS);
   e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
   x.fillStyle = '#d7d2c8'; x.fillRect(0, 0, W, H); rmFill(m, 0.8, 0); m.fillRect(0, 0, W, H);
   // sign band

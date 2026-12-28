@@ -56,13 +56,28 @@ function bluntTips(p, cut) {
 // ---------- geometry builder (positions, normals, uvs, colors) ----------
 // ---- surface shaders: world-space variation so big flat areas don't show their texture repeating ----
 const HASH = 'float bscHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }';
+// fine grain and pebbles for close up (null on Low): crisp at any distance instead of a stretched texture
+let DETAIL = null;
+// up-close relief from the detail map: bumps the shading normal by the height's screen-space slope
+const DETAIL_BUMP = (h) => `
+    #ifdef BSC_DETAIL
+    { float hd = ${h}; vec3 vSX = dFdx( -vViewPosition ), vSY = dFdy( -vViewPosition ); vec3 R1 = cross( vSY, normal ), R2 = cross( normal, vSX ); float fD = dot( vSX, R1 );
+      vec2 dH = vec2( dFdx( hd ), dFdy( hd ) ); vec3 grad = sign( fD ) * ( dH.x * R1 + dH.y * R2 ); normal = normalize( abs( fD ) * normal - grad ); }
+    #endif`;
 function surfaceShader(mat, kind, noise) {
   mat.userData.surface = kind; // (the holiday snow reads this: streets get patchy slush, not a white sheet)
+  const det = DETAIL;
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noise };
+    sh.uniforms.uNoise = { value: noise }; if (det) { sh.uniforms.uDetail = { value: det }; sh.defines = sh.defines || {}; sh.defines.BSC_DETAIL = ''; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n vWP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-    let pre = 'uniform sampler2D uNoise; varying vec3 vWP;\n' + HASH, mapc = '', rough = '';
+    let pre = 'uniform sampler2D uNoise; varying vec3 vWP;\n#ifdef BSC_DETAIL\nuniform sampler2D uDetail;\n#endif\n' + HASH, mapc = '', rough = '', bump = '', metal = '';
+    // fine detail sample + its fade with distance (the detail map is mip-mapped too, this just keeps far surfaces calm)
+    const detail = (coord, albedo) => `
+        float dFade = 1.0 - smoothstep( 9.0, 36.0, distance( vWP, cameraPosition ) ); float dH = 0.0;
+        #ifdef BSC_DETAIL
+          vec4 dtl = texture2D( uDetail, ${coord} ); diffuseColor.rgb *= 1.0 + ( dtl.b - 0.5 ) * ${albedo} * dFade; dH = dtl.a;
+        #endif`;
     if (kind === 'asphalt') {
       // second, rotated sample of the same map blended by large blobs (kills the 12 m repeat), macro tone,
       // and the odd darker rectangular utility patch with a sealed seam round it
@@ -76,8 +91,33 @@ function surfaceShader(mat, kind, noise) {
         vec2 lo = vec2( bscHash( cl + 3.1 ), bscHash( cl + 7.7 ) ) * 0.5 + 0.05, sz = vec2( bscHash( cl + 11.3 ), bscHash( cl + 5.9 ) ) * 0.3 + 0.12;
         vec2 dd = min( fc - lo, lo + sz - fc ); float dm = min( dd.x, dd.y ), hasP = step( 0.9, bscHash( cl ) );
         float inP = hasP * step( 0.0, dm ), seam = hasP * ( 1.0 - smoothstep( 0.002, 0.007, abs( dm ) ) );
-        diffuseColor.rgb *= mix( 1.0, 0.7 + bnB.b * 0.12, inP ) * ( 1.0 - seam * 0.5 );`;
-      rough = 'roughnessFactor *= mix( 1.0, 0.86, max( inP, seam ) );';
+        diffuseColor.rgb *= mix( 1.0, 0.7 + bnB.b * 0.12, inP ) * ( 1.0 - seam * 0.5 );
+        ${detail('vWP.xz / 0.85', '0.55')}
+        float far = 1.0 - smoothstep( 40.0, 90.0, distance( vWP, cameraPosition ) ); float bumpH = dH * 0.006;
+        // cracks: thin wandering lines in tired patches
+        { float cn = texture2D( uNoise, vWP.xz / 7.3 + 0.21 ).g, cm = texture2D( uNoise, vWP.xz / 61.0 + 0.7 ).r;
+          float crk = ( 1.0 - smoothstep( 0.0, 0.0035, abs( cn - 0.5 ) ) ) * smoothstep( 0.55, 0.66, cm ) * far;
+          diffuseColor.rgb *= 1.0 - crk * 0.4; }
+        // potholes: the odd ragged hole, darker and damp in the bottom, a crumbly lighter rim
+        float hole = 0.0, rim = 0.0;
+        { vec2 pc = floor( vWP.xz / 17.0 ), pf = vWP.xz - ( pc + 0.5 ) * 17.0; vec2 po = ( vec2( bscHash( pc + 2.3 ), bscHash( pc + 8.8 ) ) - 0.5 ) * 9.0;
+          float pr = 0.32 + bscHash( pc + 6.1 ) * 0.5, pn = texture2D( uNoise, vWP.xz / 1.7 ).g; float pd = length( pf - po ) / pr + ( pn - 0.5 ) * 0.7;
+          float has = step( 0.93, bscHash( pc + 0.4 ) ); hole = has * ( 1.0 - smoothstep( 0.85, 1.0, pd ) ); rim = has * smoothstep( 0.8, 1.0, pd ) * ( 1.0 - smoothstep( 1.0, 1.25, pd ) );
+          diffuseColor.rgb *= mix( 1.0, 0.5, hole ) * ( 1.0 + rim * 0.25 ); bumpH -= hole * 0.06; }
+        // manhole covers here and there, with a cast pattern
+        float mInside = 0.0;
+        { vec2 mc = floor( vWP.xz / 23.0 ), mf = vWP.xz - ( mc + 0.5 ) * 23.0; vec2 mo = ( vec2( bscHash( mc + 1.7 ), bscHash( mc + 9.1 ) ) - 0.5 ) * 12.0; vec2 mp = mf - mo; float md = length( mp );
+          float has = step( 0.8, bscHash( mc + 4.4 ) ); float ring = has * ( 1.0 - smoothstep( 0.012, 0.03, abs( md - 0.37 ) ) ); mInside = has * ( 1.0 - smoothstep( 0.35, 0.36, md ) );
+          float pat = step( 0.5, fract( ( mp.x + mp.y ) * 6.0 ) ) * step( 0.5, fract( ( mp.x - mp.y ) * 6.0 ) ) + ( 1.0 - smoothstep( 0.0, 0.012, abs( md - 0.25 ) ) );
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.13, 0.12, 0.11 ) * ( 0.8 + 0.4 * pat ) * ( 0.85 + bnB.b * 0.3 ), mInside ); diffuseColor.rgb *= 1.0 - ring * 0.7; bumpH += mInside * pat * 0.004 - ring * 0.01; }
+        // skid marks: a pair of black stripes where somebody stood on it
+        { vec2 sc = floor( vWP.xz / 37.0 ); float has = step( 0.86, bscHash( sc + 3.3 ) ), ax = step( 0.5, bscHash( sc + 7.1 ) );
+          vec2 sf = vWP.xz - ( sc + 0.5 ) * 37.0; sf = ax > 0.5 ? sf : sf.yx; float along = sf.x - ( bscHash( sc + 1.1 ) - 0.5 ) * 12.0, L = 5.0 + bscHash( sc + 5.5 ) * 9.0;
+          float side = sf.y - ( bscHash( sc + 9.9 ) - 0.5 ) * 6.0 - sin( along * 0.25 ) * 0.4 * along / L;
+          float trk = max( 1.0 - smoothstep( 0.08, 0.12, abs( side - 0.8 ) ), 1.0 - smoothstep( 0.08, 0.12, abs( side + 0.8 ) ) );
+          float ends = smoothstep( 0.0, 1.5, along ) * ( 1.0 - smoothstep( L - 2.0, L, along ) ); diffuseColor.rgb *= 1.0 - has * trk * ends * ( 0.35 + 0.25 * bnB.b ); }`;
+      rough = 'roughnessFactor *= mix( 1.0, 0.86, max( inP, seam ) ); roughnessFactor = mix( roughnessFactor, 0.55, hole * 0.7 ); roughnessFactor = mix( roughnessFactor, 0.5, mInside );'; metal = 'metalnessFactor = max( metalnessFactor, mInside * 0.5 );';
+      bump = DETAIL_BUMP('bumpH * dFade');
     } else if (kind === 'sidewalk') {
       // every 2 m slab its own shade, broad weathering, and stains that wander across slabs
       mapc = `#ifdef USE_MAP
@@ -85,14 +125,21 @@ function surfaceShader(mat, kind, noise) {
         #endif
         vec4 bn = texture2D( uNoise, vWP.xz / 60.0 ), st = texture2D( uNoise, vWP.xz / 23.0 + 0.3 );
         float slab = bscHash( floor( vMapUv * 2.0 ) + 0.5 );
-        diffuseColor.rgb *= ( 1.0 + ( slab - 0.5 ) * 0.12 + ( bn.r - 0.5 ) * 0.18 ) * ( 1.0 - st.a * 0.2 );`;
+        diffuseColor.rgb *= ( 1.0 + ( slab - 0.5 ) * 0.12 + ( bn.r - 0.5 ) * 0.18 ) * ( 1.0 - st.a * 0.2 );
+        ${detail('vWP.xz / 0.7', '0.35')}
+        { float cn = texture2D( uNoise, vWP.xz / 5.1 + 0.4 ).g, cm = texture2D( uNoise, vWP.xz / 33.0 + 0.1 ).r;
+          float crk = ( 1.0 - smoothstep( 0.0, 0.0035, abs( cn - 0.5 ) ) ) * smoothstep( 0.55, 0.66, cm ) * ( 1.0 - smoothstep( 30.0, 70.0, distance( vWP, cameraPosition ) ) );
+          diffuseColor.rgb *= 1.0 - crk * 0.35; }`;
       rough = 'roughnessFactor *= 1.0 - st.a * 0.15;';
+      bump = DETAIL_BUMP('dH * 0.004 * dFade');
     } else if (kind === 'curb') {
       mapc = `#ifdef USE_MAP
           diffuseColor *= texture2D( map, vMapUv );
         #endif
         vec4 bn = texture2D( uNoise, vWP.xz / 30.0 + vWP.y * 0.1 );
-        diffuseColor.rgb *= 1.0 + ( bn.g - 0.5 ) * 0.2 - smoothstep( 0.12, 0.0, vWP.y ) * 0.25;`;
+        diffuseColor.rgb *= 1.0 + ( bn.g - 0.5 ) * 0.2 - smoothstep( 0.12, 0.0, vWP.y ) * 0.25;
+        ${detail('vec2( vWP.x + vWP.z, vWP.y * 2.0 ) / 0.6', '0.3')}`;
+      bump = DETAIL_BUMP('dH * 0.003 * dFade');
     } else if (kind === 'facade') {
       // whole walls vary a little (no two floors identical), and the street level is dirtier: splash-back,
       // exhaust soot and grime fading out over the first few metres
@@ -102,13 +149,17 @@ function surfaceShader(mat, kind, noise) {
         vec2 wq = vec2( vWP.x + vWP.z, vWP.y * 1.6 );
         vec4 bn = texture2D( uNoise, wq / 70.0 ), bf = texture2D( uNoise, wq / 9.0 );
         float street = smoothstep( 4.0, 0.2, vWP.y ) * ( 0.55 + 0.45 * bf.g );
-        diffuseColor.rgb *= ( 1.0 + ( bn.r - 0.5 ) * 0.16 + ( bn.g - 0.5 ) * 0.08 ) * ( 1.0 - street * 0.3 );`;
+        diffuseColor.rgb *= ( 1.0 + ( bn.r - 0.5 ) * 0.16 + ( bn.g - 0.5 ) * 0.08 ) * ( 1.0 - street * 0.3 );
+        ${detail('wq / 1.3', '0.18')}`;
       rough = 'roughnessFactor = mix( roughnessFactor, 1.0, street * 0.5 );';
+      bump = DETAIL_BUMP('dH * 0.0025 * dFade * step( 0.3, roughnessFactor )');
     }
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + pre).replace('#include <map_fragment>', mapc);
     if (rough) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough);
+    if (metal) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + metal);
+    if (bump) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + bump);
   };
-  mat.customProgramCacheKey = () => 'bsc-surf-' + kind;
+  mat.customProgramCacheKey = () => 'bsc-surf-' + kind + (det ? '-d' : '');
   return mat;
 }
 
@@ -523,7 +574,7 @@ export class World {
   }
 
   makeMaterials() {
-    const a = TX.asphalt(); this.asphaltTex = a; const nt = TX.noiseTex(); this.noiseTex = nt;
+    const a = TX.asphalt(); this.asphaltTex = a; const nt = TX.noiseTex(); this.noiseTex = nt; DETAIL = TX.texScale() > 1 ? TX.detailTex() : null;
     this.mat = {};
     this.mat.asphalt = surfaceShader(new THREE.MeshStandardMaterial({ map: a.map, normalMap: a.normalMap, roughnessMap: a.roughnessMap, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.6, 0.6) }), 'asphalt', nt);
     const cw = TX.concrete(2, 150); const cw2 = TX.concrete(1, 130);
